@@ -153,6 +153,7 @@ const T={
   sessionLabel:(u,n)=>`${u} · Lección ${n}`, reviewLabel:"Repaso", examLabel:"Self-check",
   /* coaching (sentences English, buttons Spanish) */
   coachShow:"Ver la respuesta", coachSkip:"Ver la respuesta",
+  numberTier:v=>"Right — that is the other number (singular / plural). The list gives: “"+v+"”.",
   coachSib:(w,g)=>["✓ «"+w+"» is right for “"+g+"” — it counts. Your list has another word for this: can you find it?"],
   coachBoth:"Both right — and that one is the word on your list.",
   coachGot1:"Got it — with one hint.",
@@ -472,13 +473,22 @@ CORPUS.forEach(e=>{
    "middle classes" and "middle class" are the same meaning: a student who
    writes «la clase media» for either is right. Words whose plural is a
    different meaning (arms, goods, means…) are kept apart. */
-const EN_PLURAL_KEEP=new Set("arms goods means news customs glasses manners savings earnings clothes spirits remains looks premises quarters grounds papers works letters times sands waters".split(" "));
-function glossKey(s){
-  return xCanonEn(s).split(" ").map(w=>EN_PLURAL_KEEP.has(w)?w:w.replace(/(ss|x|ch|sh|z)es$/,"$1").replace(/([^aeiou])ies$/,"$1y").replace(/([^s])s$/,"$1")).join(" ");
+const EN_PLURAL_KEEP=new Set("arms goods means news customs glasses manners savings earnings clothes spirits remains looks premises quarters grounds papers works letters times sands waters besides news always perhaps".split(" "));
+function glossKey(s){              /* "to increase" (verb) and "increase" (noun) stay apart */
+  const verb=/^\s*to\s/i.test(String(s));
+  const ws=xCanonEn(s).split(" ");                /* one bare word stays as it is: "shows" (verb) is not "show" (noun) */
+  return (verb?"to ":"")+ws.map(w=>ws.length<2||EN_PLURAL_KEEP.has(w)?w:w.replace(/(ss|x|ch|sh|z)es$/,"$1").replace(/([^aeiou])ies$/,"$1y").replace(/([^s])s$/,"$1")).join(" ");
 }
 const GLOSSKEY_TO_ENTRIES={};
 CORPUS.forEach(e=>{ const seen=new Set(); e.en.forEach(g=>{ const c=glossKey(g); if(!c||seen.has(c))return; seen.add(c);
   (GLOSSKEY_TO_ENTRIES[c]=GLOSSKEY_TO_ENTRIES[c]||[]).push(e); }); });
+function glossTxt(e){ return e.cues ? e.cues.join(" · ") : e.en.join(" ; "); }
+function formsTxt(e){ return e.cues ? e[K][0] : e[K].join(" ; "); }
+/* a character card answered with another character's name */
+function mixUp(ans, e){
+  if(!e.cues) return null; const rf=stripAcc(stripArt(normFr(ans)));
+  return CORPUS.find(x=>x.cues && x.id!==e.id && x[K].some(v=>stripAcc(stripArt(normFr(v)))===rf))||null;
+}
 function sibsOf(gloss, entry){ return (GLOSSKEY_TO_ENTRIES[glossKey(gloss)]||[]).filter(x=>x.id!==entry.id && x[K].join("|")!==entry[K].join("|")); }
 /* hints: "la b_________" at level 1, about half of each word at level 2 */
 function coachPattern(s, level){
@@ -714,6 +724,83 @@ function artCompatible(a, b){
   if(x[1] !== y[1]) return false;            // singular against plural is a real mistake
   return x[0] === y[0] || x[0] === "?" || y[0] === "?";
 }
+/* ───────── singular ⇄ plural ─────────
+   «las clases medias» for «la clase media», «les classes moyennes» for
+   «la classe moyenne»: the other number of a noun phrase is accepted and
+   named. Only the words before the first preposition change (la tasa de
+   paro → las tasas de paro); verbs and phrases without a noun are left alone. */
+const NUM_ES={art:{"el":"los","la":"las","un":"unos","una":"unas","los":"el","las":"la","unos":"un","unas":"una"},
+  stop:new Set("de del a al en con por para sin sobre entre hacia contra que y o e u como".split(" "))};
+const NUM_FR={art:{"le":"les","la":"les","l'":"les ","un":"des","une":"des","les":"le|la|l'","des":"un|une"},
+  stop:new Set("de du des d' à au aux en pour par avec sans sur entre contre que et ou comme".split(" "))};
+function numPluralWord(w){
+  if(CFG.key==="es"){
+    if(/[sx]$/.test(w)) return [w];
+    if(/z$/.test(w)) return [w.slice(0,-1)+"ces"];
+    if(/[aeiouáéó]$/.test(w)) return [w+"s"];
+    if(/[íú]$/.test(w)) return [w+"es",w+"s"];
+    return [stripAcc(w)+"es", w+"es"];
+  }
+  if(/[sxz]$/.test(w)) return [w];
+  if(/al$/.test(w)) return [w.slice(0,-2)+"aux", w+"s"];
+  if(/(eau|eu)$/.test(w)) return [w+"x"];
+  return [w+"s"];
+}
+function numSingularWord(w){
+  const out=new Set();
+  if(CFG.key==="es"){
+    if(/ces$/.test(w)) out.add(w.slice(0,-3)+"z");
+    if(/[^aeiouáéíóú]es$/.test(w)) out.add(w.slice(0,-2));
+    if(/s$/.test(w)) out.add(w.slice(0,-1));
+  } else {
+    if(/aux$/.test(w)) out.add(w.slice(0,-3)+"al");
+    if(/(eau|eu)x$/.test(w)) out.add(w.slice(0,-1));
+    if(/s$/.test(w)) out.add(w.slice(0,-1));
+  }
+  out.add(w); return [...out];
+}
+function numberForms(form){
+  const N=CFG.key==="es"?NUM_ES:NUM_FR;
+  let f=normFr(form); if(!f) return [];
+  let art="", body=f;
+  const m=f.match(/^(el|la|los|las|un|una|unos|unas|le|les|des|l')\s?/);
+  if(m){ art=m[1]; body=f.slice(m[0].length); }
+  const words=body.split(" "); let stopAt=words.findIndex((w,i)=>i>0 && N.stop.has(w));
+  if(stopAt<0) stopAt=words.length;
+  const head=words.slice(0,stopAt), tail=words.slice(stopAt);
+  if(!art && /(ar|er|ir|re|se)$/.test(head[0]||"") && head.length<=2) return [];   // a verb, not a noun phrase
+  const plural = art ? /^(los|las|unos|unas|les|des)$/.test(art) : head.every(w=>/s$/.test(w));
+  let variants=[[]];
+  head.forEach(w=>{ const opts=plural?numSingularWord(w):numPluralWord(w);
+    const nv=[]; variants.forEach(v=>opts.forEach(o=>nv.push(v.concat(o)))); variants=nv.slice(0,16); });
+  const arts = art ? String(N.art[art]||"").split("|") : [""];
+  const out=new Set();
+  arts.forEach(a=>variants.forEach(v=>{
+    const s=(a?(a.endsWith("'")?a:a+" "):"")+v.concat(tail).join(" ");
+    out.add(s.replace(/\s+/g," ").trim());
+  }));
+  out.delete(f); return [...out];
+}
+/* plurals that are words in their own right: «los padres» (parents) is not «el padre» */
+const NUM_LEXICAL=new Set(("padres abuelos hermanos hijos nietos tios primos suegros reyes celos deberes gafas esposas vacaciones "
+  +"parents grands-parents gens moeurs mœurs fiancailles fiançailles vacances frais environs toilettes lunettes arrhes").split(" "));
+function numberTier(raw, variants, entry){
+  for(const v of variants){
+    let c=numberForms(v); if(!c.length) continue;
+    const toSing=/^(los|las|unos|unas|les|des) /.test(normFr(v));
+    if(toSing){
+      const heads=stripAcc(stripArt(normFr(v))).split(" ");
+      if(heads.some(w=>NUM_LEXICAL.has(w))) continue;
+      /* the singular must not be another word in the lists with a different meaning */
+      c=c.filter(x=>{ const k=stripAcc(stripArt(normFr(x))); const sense=FORM_SENSE[k];
+        return !sense || (entry && entry.en.some(g=>sense.has(xCanonEn(g)))); });
+      if(!c.length) continue;
+    }
+    const hit=frTiers(raw, c, false);
+    if(hit && hit.q>=3) return {q:4, msg:T.numberTier(v), cls:"good"};
+  }
+  return null;
+}
 /* ───────── answer checking ───────── */
 function frTiers(raw, variants, allowFuzzy){
   const vars=variants.map(normFr);
@@ -759,6 +846,10 @@ function checkFr(ans, entry, promptedGloss){
     const hit=frTiers(raw, [w], false);
     if(hit) return {...hit, altTxt:w};
   }
+  // the other number of the list's own form, then of a sibling's
+  const nOwn=numberTier(raw, entry[K], entry);
+  if(nOwn) return nOwn;
+  for(const s of sibs){ const h=numberTier(raw, s[K], s); if(h) return {...h, alt:s}; }
   const inPool=[entry].concat(sibs).some(x=>x[K].some(v=>stripAcc(stripArt(normFr(v)))===rawForm))
     || syn.some(w=>stripAcc(stripArt(normFr(w)))===rawForm);
   const allowFuzzy=inPool || !ANSWER_FORMS.has(rawForm);
@@ -1301,7 +1392,7 @@ function renderListe(uid,lid){
     const stTitle=isMastered(id)?T.stMast:isSeen(id)?T.stCur:T.stNew;
     tb.append(el("tr",null,
       el("td",null,el("b",null,e[K].join(" ; "))," ",speakBtn(e[K][0],true)),
-      el("td",null,e.en.join(" ; ")),
+      el("td",null,glossTxt(e)),
       el("td",{class:"num no-print",title:stTitle,style:"color:"+(isMastered(id)?"var(--vert)":isSeen(id)?"var(--bleu)":"var(--muted)")},st)));
   });
   tbl.append(tb);
@@ -1499,6 +1590,7 @@ function renderQ(){
     audioToggle()));
   const {id,dir}=sess.queue[sess.i], e=byId[id];
   const enfr=dir==="enfr", dict=dir==="dict";
+  const cueI=e.cues?Math.floor(Math.random()*e.cues.length):0, cue0=e.cues?e.cues[cueI]:"";
   const hasArt=e[K].some(vv=>CFG.artRe.test(vv.toLowerCase()));
   const meta=dict?T.metaDict:enfr?(hasArt?T.metaEnFrArt:T.metaEnFr):T.metaFrEn;
   let promptNode;
@@ -1507,7 +1599,8 @@ function renderQ(){
       el("button",{class:"btn primary",onclick:()=>speak(e[K][0])},T.replay));
     setTimeout(()=>speak(e[K][0]),300);
   } else if(enfr){
-    promptNode=el("div",{class:"headword",style:"font-family:var(--font-body);font-weight:600;font-size:1.5rem"},e.en[0]);
+    promptNode=el("div",{class:"headword",style:"font-family:var(--font-body);font-weight:600;font-size:1.5rem"},
+      e.cues ? ["Who is this? ", el("span",{style:"font-weight:400"},cue0)] : e.en[0]);
   } else {
     promptNode=el("div",{class:"headword"},e[K][0]," ",speakBtn(e[K][0]));
   }
@@ -1573,27 +1666,44 @@ function renderQ(){
   function coachMsg(res, level){
     const ans=inp.value.trim();
     if(level===2){
+      if(e.cues && targetLang){ const mx=mixUp(inp.value,e);
+        return [mx? "No — that's "+mx[K][0]+". " : "", T.coachMore, el("b",null,e.clue[1])]; }
+      if(e.cues) return [el("span",null,"Still not it. Any short description counts — e.g. “the neighbour”, “the lawyer”. In French: ",e.clue[0])];
+      if(e.clue) return targetLang ? [T.coachMore, el("b",null,e.clue[1]||e.clue[0])]
+                                   : [el("span",null,"Still not it. Any English name of it counts, or where it sits politically (e.g. “the far right”, “the centre-left”).")];
       const tgt = targetLang ? e[K][0] : e.en[0];
       return [T.coachMore, coachPattern(tgt,2)];
     }
     const out=[];
+    if(targetLang && e.cues){
+      const mx=mixUp(ans, e);
+      if(mx) out.push(el("span",null,"No — "+mx[K][0]+" is ",el("i",null,mx.cues[0]),". "));
+      else out.push(T.coachNot);
+      const other=e.cues.length>1? e.cues[(cueI+1)%e.cues.length] : null;
+      out.push(el("span",null," Another clue: ",el("i",null, other||e.clue[0]),
+        other? el("span",{class:"note"},"In French: ",e.clue[0]) : ""));
+      return out;
+    }
     if(targetLang){
       if(res.msg===T.artWrong) return [T.coachArt];
       const rf=stripAcc(stripArt(normFr(ans)));
       const means=[...(FORM_SENSE[rf]||[])].filter(g=>!e.en.some(x=>xCanonEn(x)===g));
       const fam=e[K].some(v=>sameFamily(rf, stripAcc(stripArt(normFr(v)))));
-      if(means.length) out.push(...T.coachMeans(ans, means.slice(0,2).join(" / ")));
+      if(means.length) out.push(...T.coachMeans(ans, means.slice(0,2).join(" ; ")));
       if(fam) out.push(T.coachFamily); else if(!means.length) out.push(T.coachNot);
       out.push(...T.coachAsk(e.en[0]));
       const also=e.en.slice(1).filter(g=>xCanonEn(g)!==xCanonEn(e.en[0]));
-      out.push(el("span",{class:"note"},T.coachHint,coachPattern(e[K][0],1),
-        also.length? T.coachAlso(also.slice(0,2).join(" / ")) : ""));
+      out.push(e.clue ? el("span",{class:"note"},"Clue: ",e.clue[0]," Any of its names counts.")
+        : el("span",{class:"note"},T.coachHint,coachPattern(e[K][0],1),
+        also.length? T.coachAlso(also.slice(0,2).join(" ; ")) : ""));
     } else {
       const other=(GLOSSKEY_TO_ENTRIES[glossKey(ans)]||[]).filter(x=>x.id!==e.id);
       if(other.length) out.push(...T.coachRecOther(ans, other[0][K][0]));
       else out.push(T.coachNot);
       out.push(...T.coachRecAsk(e[K][0]));
-      out.push(el("span",{class:"note"},T.coachHint,coachPattern(e.en[0],1)));
+      out.push(e.cues ? el("span",{class:"note"},"Clue: ",e.clue[0],". Who is this person in the story?")
+        : e.clue ? el("span",{class:"note"},"Clue: think of who leads it and where it sits — left, centre or right.")
+        : el("span",{class:"note"},T.coachHint,coachPattern(e.en[0],1)));
     }
     return out;
   }
@@ -1604,15 +1714,15 @@ function renderQ(){
     hidePad();
     let sibs="";
     if(targetLang && q<3){
-      const oth=sibsOf(e.en[0], e).map(x=>x[K][0]);
-      if(oth.length) sibs=[...new Set(oth)].slice(0,3).join(" · ");
+      const oth=sibsOf(e.en[0], e).map(x=>x[K][0]).filter(v=>!e[K].includes(v));
+      if(oth.length) sibs=[...new Set(oth)].slice(0,3).join(" ; ");
     }
     const fb=el("div",{class:"feedback "+(q>=3?"good":"bad")},res.msg,
         sibs? el("span",{class:"note"},T.sibNote,sibs):null,
         res.alt? el("span",{class:"note"},...T.altNote(res.alt[K][0])):
         res.altTxt? el("span",{class:"note"},...T.altNote(res.altTxt)):null,
         el("span",{class:"note"},
-          el("b",null,e[K].join(" ; "))," ",speakBtn(e[K][0],true)," — ",e.en.join(" ; ")));
+          el("b",null,formsTxt(e))," ",speakBtn(e[K][0],true)," — ",glossTxt(e)));
     /* Any card can be glossed with one English word where several are right —
        "unbowed" for "unsubdued". The student judges against the model answer,
        and the claim is recorded so the list can be corrected. */
@@ -1716,8 +1826,8 @@ function sessionEnd(v){
     sess.wrong.length? el("div",{class:"card"},
       el("h3",null,T.toReview),
       el("div",{style:"margin-top:8px"},
-        [...new Set(sess.wrong)].map(id=>el("div",{style:"padding:4px 0;border-bottom:1px solid var(--line)"},
-          el("b",null,byId[id][K].join(" ; "))," ",speakBtn(byId[id][K][0],true)," — ",byId[id].en.join(" ; "))))):null,
+        [...new Set(sess.wrong)].filter(id=>byId[id]).map(id=>el("div",{style:"padding:4px 0;border-bottom:1px solid var(--line)"},
+          el("b",null,formsTxt(byId[id]))," ",speakBtn(byId[id][K][0],true)," — ",glossTxt(byId[id]))))):null,
     claimPanel(),
     el("div",{class:"btn-row"},
       el("button",{class:"btn primary",onclick:sess.back},T.cont),
@@ -1738,9 +1848,9 @@ function examEnd(v){
   if(wrongs.length){
     const card=el("div",{class:"card"},el("h3",null,T.examWrong));
     wrongs.forEach(a=>{
-      const e=byId[a.id];
+      const e=byId[a.id]; if(!e) return;
       card.append(el("div",{style:"padding:6px 0;border-bottom:1px solid var(--line)"},
-        el("div",null,el("b",null,e[K].join(" ; "))," ",speakBtn(e[K][0],true)," — ",e.en.join(" ; ")),
+        el("div",null,el("b",null,formsTxt(e))," ",speakBtn(e[K][0],true)," — ",glossTxt(e)),
         el("div",{style:"font-size:.85rem;color:var(--rouge)"},T.examGiven+": "+(a.given||T.examNone))));
     });
     v.append(card);
