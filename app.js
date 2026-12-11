@@ -1,4 +1,4 @@
-/* Le Lexique / El Léxico — engine v3
+/* Le Lexique / El Léxico — engine v3 · Dec 2026: coaching (hints and follow-up questions), plural-tolerant meanings
    Shared logic; language-specific parts live only in CFG and T blocks.
    v3 additions: direction-split SRS, dictation (TTS), leech deck, exam mode,
    weekly assignment, per-lesson export (code v2), print support.
@@ -150,7 +150,23 @@ const T={
   restored:"Backup restored.", badFile:"File not recognised — choose a backup exported from this site.",
   noName:"(sin nombre)",
   backupFile:"lexico-progreso.json",
-  sessionLabel:(u,n)=>`${u} · Lección ${n}`, reviewLabel:"Repaso", examLabel:"Self-check"
+  sessionLabel:(u,n)=>`${u} · Lección ${n}`, reviewLabel:"Repaso", examLabel:"Self-check",
+  /* coaching (sentences English, buttons Spanish) */
+  coachShow:"Ver la respuesta", coachSkip:"Ver la respuesta",
+  coachSib:(w,g)=>["✓ «"+w+"» is right for “"+g+"” — it counts. Your list has another word for this: can you find it?"],
+  coachBoth:"Both right — and that one is the word on your list.",
+  coachGot1:"Got it — with one hint.",
+  coachGot2:"Got it — with two hints, so it will come back soon.",
+  coachArt:"The word is right — the article isn't. Masculine or feminine? Try again.",
+  coachMeans:(w,g)=>["«"+w+"» means “"+g+"”. "],
+  coachFamily:"Right word family — but not this form. ",
+  coachNot:"Not that one. ",
+  coachAsk:g=>["Which word means “"+g+"”? Try again."],
+  coachHint:"Hint: ",
+  coachAlso:g=>"  · it can also mean “"+g+"”",
+  coachMore:"Still not it — here is more of it: ",
+  coachRecOther:(w,t)=>["“"+w+"” would be «"+t+"». "],
+  coachRecAsk:h=>["What does «"+h+"» mean? Try again."],
 };
 /*T-END*/
 
@@ -452,6 +468,35 @@ CORPUS.forEach(e=>{
   e.en.forEach(g=>{const c=xCanonEn(g);(GLOSS_TO_ENTRIES[c]=GLOSS_TO_ENTRIES[c]||[]).push(e)});
   e[K].forEach(f=>{const lk=xLexkey(f);const set=(LEX_TO_GLOSSES[lk]=LEX_TO_GLOSSES[lk]||new Set());e.en.forEach(g=>set.add(g))});
 });
+/* ───────── plural-tolerant meanings ─────────
+   "middle classes" and "middle class" are the same meaning: a student who
+   writes «la clase media» for either is right. Words whose plural is a
+   different meaning (arms, goods, means…) are kept apart. */
+const EN_PLURAL_KEEP=new Set("arms goods means news customs glasses manners savings earnings clothes spirits remains looks premises quarters grounds papers works letters times sands waters".split(" "));
+function glossKey(s){
+  return xCanonEn(s).split(" ").map(w=>EN_PLURAL_KEEP.has(w)?w:w.replace(/(ss|x|ch|sh|z)es$/,"$1").replace(/([^aeiou])ies$/,"$1y").replace(/([^s])s$/,"$1")).join(" ");
+}
+const GLOSSKEY_TO_ENTRIES={};
+CORPUS.forEach(e=>{ const seen=new Set(); e.en.forEach(g=>{ const c=glossKey(g); if(!c||seen.has(c))return; seen.add(c);
+  (GLOSSKEY_TO_ENTRIES[c]=GLOSSKEY_TO_ENTRIES[c]||[]).push(e); }); });
+function sibsOf(gloss, entry){ return (GLOSSKEY_TO_ENTRIES[glossKey(gloss)]||[]).filter(x=>x.id!==entry.id && x[K].join("|")!==entry[K].join("|")); }
+/* hints: "la b_________" at level 1, about half of each word at level 2 */
+function coachPattern(s, level){
+  s=String(s).replace(/\s*\([^)]*\)/g,"").trim();
+  const lead=(s.toLowerCase().match(CFG.artRe)||s.toLowerCase().match(/^(to |the |a |an )/)||[""])[0];
+  const body=s.slice(lead.length);
+  const masked=body.split(" ").map(w=>{
+    const n=[...w].filter(c=>/\p{L}/u.test(c)).length, show=level>=2?Math.max(1,Math.ceil(n/2)):1;
+    let k=0; return [...w].map(c=>/\p{L}/u.test(c)?(k++<show?c:"_"):c).join("");
+  }).join("  ");
+  return el("code",{style:"font-size:1.05rem;letter-spacing:.12em;white-space:pre-wrap"},s.slice(0,lead.length)+masked);
+}
+/* same word family: burgués / burguesía, immigré / immigration */
+function sameFamily(a, b){
+  if(!a||!b||a===b) return false;
+  let i=0; while(i<a.length && i<b.length && a[i]===b[i]) i++;
+  return i>=5 || (i>=4 && i>=0.6*Math.min(a.length,b.length));
+}
 /* ───────── synonym layer (data/synonyms.js, optional) ───────── */
 const _SY=(typeof window!=="undefined"&&window.SYNONYMS)?window.SYNONYMS:{tg:[],en:[]};
 function synNorm(s){ return stripAcc(stripArt(normFr(s))); }
@@ -701,7 +746,7 @@ function checkFr(ans, entry, promptedGloss){
   const gen=genderTier(raw, entry[K], entry);
   if(gen && (!own || own.q<4)) return gen;
   if(own) return own;
-  const sibs=(GLOSS_TO_ENTRIES[xCanonEn(promptedGloss||entry.en[0])]||[]).filter(x=>x.id!==entry.id);
+  const sibs=sibsOf(promptedGloss||entry.en[0], entry);
   for(const s of sibs){
     const hit=frTiers(raw, s[K], false);
     if(hit) return {...hit, alt:s};
@@ -1476,48 +1521,110 @@ function renderQ(){
     placeholder:targetLang?T.phTarget:T.phEn});
   const row=el("div",{class:"btn-row"});
   const check=el("button",{class:"btn primary"},sess.silent?T.next:T.check);
-  let done=false;
-  function doCheck(){
-    if(done)return;
-    const res=targetLang? checkFr(inp.value,e,e.en[0]) : checkEn(inp.value,e);
-    if(!res&&!sess.silent)return;
-    done=true;
-    const q=res?res.q:1;
+  /* ── coaching ──────────────────────────────────────────────────────────
+     A wrong answer earns a question and a hint, not the answer: up to two
+     more tries, with "show me" always available (nothing is gated).
+     A valid alternative word (la clase media for "middle class(es)") is
+     credited at once, then the student is asked for the list's own word.
+     Grading: right first time = as before; right after one hint = 3 (passes,
+     comes back sooner); right after two hints = 2 (comes back in the lesson). */
+  let done=false, tries=0, askSib=null, lastRes=null;
+  const coachBox=el("div");
+  const reveal=el("button",{class:"btn ghost",style:"display:none"},T.coachShow);
+  reveal.addEventListener("click",()=>{ if(done)return; if(askSib) finish(askSib,4); else finish(lastRes||{q:1,msg:T.wrong,cls:"bad"},1); });
+  function say(cls,...kids){ coachBox.replaceChildren(el("div",{class:"feedback "+cls},...kids)); reveal.style.display=""; }
+  function grade(q){
     srsGrade(e.id, dict?"enfr":dir, q);
     if(q>=3)sess.ok++; else sess.wrong.push(e.id);
     if(dir==="enfr") markTried(e.id);                   /* every writing attempt: each word must be tried */
     if(dir==="enfr" && q>=3) markWritten(e.id);          /* writing correct: counts towards the list */
     if(sess.flow) flowNext(e.id, dir, q);
-    if(sess.silent){
+  }
+  function doCheck(){
+    if(done)return;
+    const res=targetLang? checkFr(inp.value,e,e.en[0]) : checkEn(inp.value,e);
+    if(sess.silent){                                     /* self-check: no hints, blanks allowed */
+      done=true; const q=res?res.q:1; grade(q);
       sess.answers.push({id:e.id,dir,given:inp.value.trim(),q});
       sess.i++; renderQ(); return;
     }
-    inp.disabled=true; check.disabled=true;
+    if(!res)return;
+    if(askSib){                                          /* second go: the list's own word */
+      const own=frTiers(normFr(inp.value), e[K], true);
+      if(own && own.q>=3) return finish({...own,msg:T.coachBoth,cls:"good"},5);
+      return finish(askSib,4);
+    }
+    if(res.q>=3){
+      const altW = res.alt ? res.alt[K][0] : res.altTxt;
+      if(targetLang && tries===0 && altW){
+        askSib=res; tries=1;
+        say("good",...T.coachSib(altW, e.en[0]),
+            el("span",{class:"note"},T.coachHint,coachPattern(e[K][0],1)));
+        reveal.textContent=T.coachSkip;
+        inp.value=""; setTimeout(()=>inp.focus(),30); return;
+      }
+      const q = tries===0 ? res.q : tries===1 ? Math.min(res.q,3) : 2;
+      return finish(tries===0 ? res : {...res, msg: tries===1 ? T.coachGot1 : T.coachGot2}, q);
+    }
+    lastRes=res;
+    if(tries<2){ tries++; say("info",...coachMsg(res, tries)); setTimeout(()=>inp.select(),30); return; }
+    finish(res,1);
+  }
+  function coachMsg(res, level){
+    const ans=inp.value.trim();
+    if(level===2){
+      const tgt = targetLang ? e[K][0] : e.en[0];
+      return [T.coachMore, coachPattern(tgt,2)];
+    }
+    const out=[];
+    if(targetLang){
+      if(res.msg===T.artWrong) return [T.coachArt];
+      const rf=stripAcc(stripArt(normFr(ans)));
+      const means=[...(FORM_SENSE[rf]||[])].filter(g=>!e.en.some(x=>xCanonEn(x)===g));
+      const fam=e[K].some(v=>sameFamily(rf, stripAcc(stripArt(normFr(v)))));
+      if(means.length) out.push(...T.coachMeans(ans, means.slice(0,2).join(" / ")));
+      if(fam) out.push(T.coachFamily); else if(!means.length) out.push(T.coachNot);
+      out.push(...T.coachAsk(e.en[0]));
+      const also=e.en.slice(1).filter(g=>xCanonEn(g)!==xCanonEn(e.en[0]));
+      out.push(el("span",{class:"note"},T.coachHint,coachPattern(e[K][0],1),
+        also.length? T.coachAlso(also.slice(0,2).join(" / ")) : ""));
+    } else {
+      const other=(GLOSSKEY_TO_ENTRIES[glossKey(ans)]||[]).filter(x=>x.id!==e.id);
+      if(other.length) out.push(...T.coachRecOther(ans, other[0][K][0]));
+      else out.push(T.coachNot);
+      out.push(...T.coachRecAsk(e[K][0]));
+      out.push(el("span",{class:"note"},T.coachHint,coachPattern(e.en[0],1)));
+    }
+    return out;
+  }
+  function finish(res, q){
+    if(done)return;
+    done=true; grade(q);
+    inp.disabled=true; check.disabled=true; reveal.remove(); coachBox.replaceChildren();
     hidePad();
     let sibs="";
     if(targetLang && q<3){
-      const oth=(GLOSS_TO_ENTRIES[xCanonEn(e.en[0])]||[]).filter(x=>x.id!==e.id).map(x=>x[K][0]);
+      const oth=sibsOf(e.en[0], e).map(x=>x[K][0]);
       if(oth.length) sibs=[...new Set(oth)].slice(0,3).join(" · ");
     }
-    const fb=el("div",{class:"feedback "+res.cls},res.msg,
+    const fb=el("div",{class:"feedback "+(q>=3?"good":"bad")},res.msg,
         sibs? el("span",{class:"note"},T.sibNote,sibs):null,
         res.alt? el("span",{class:"note"},...T.altNote(res.alt[K][0])):
         res.altTxt? el("span",{class:"note"},...T.altNote(res.altTxt)):null,
         el("span",{class:"note"},
           el("b",null,e[K].join(" ; "))," ",speakBtn(e[K][0],true)," — ",e.en.join(" ; ")));
-    /* Translation of a phrase has many valid renderings; where the automatic
-       check can't decide, the student judges against the model answer. */
     /* Any card can be glossed with one English word where several are right —
        "unbowed" for "unsubdued". The student judges against the model answer,
        and the claim is recorded so the list can be corrected. */
-    if(res.q<4){
+    /* after coaching, only a still-wrong answer can be claimed */
+    if(tries===0 ? q<4 : res.q<3){
       const sg=el("button",{class:"btn small ghost",style:"margin-top:10px",onclick:()=>{
         const r=srsGet(rk(e.id, dict?"enfr":dir));
-        r.seen--; if(res.q>=3)r.ok--; logAns(e.id,-1);                 // undo the automatic mark
+        r.seen--; if(q>=3)r.ok--; logAns(e.id,-1);                 // undo the automatic mark
         srsGrade(e.id, dict?"enfr":dir, 4);
         if(dir==="enfr") markWritten(e.id);
-        if(sess.flow && res.q<3) flowUpgrade(e.id, dir);
-        if(res.q<3){ sess.ok++; const i=sess.wrong.lastIndexOf(e.id); if(i>=0)sess.wrong.splice(i,1); }
+        if(sess.flow && q<3) flowUpgrade(e.id, dir);
+        if(q<3){ sess.ok++; const i=sess.wrong.lastIndexOf(e.id); if(i>=0)sess.wrong.splice(i,1); }
         S.claims = S.claims || [];
         S.claims.push({id:e.id, d:(dict?"enfr":dir), a:String(inp.value||"").slice(0,60),
                        g:e.en[0], t:Date.now()});
@@ -1532,8 +1639,8 @@ function renderQ(){
   }
   check.addEventListener("click",doCheck);
   inp.addEventListener("keydown",ev=>{if(ev.key==="Enter")doCheck()});
-  row.append(check);
-  card.append(inp,row);
+  row.append(check, reveal);
+  card.append(inp,row,coachBox);
   v.append(card);
   if(targetLang) showPad(inp);
   if(!dict && !enfr) setTimeout(()=>autoSpeak(e[K][0]),220);   // target word on screen → say it
