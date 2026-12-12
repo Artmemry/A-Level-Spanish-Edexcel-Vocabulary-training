@@ -1,3 +1,143 @@
+/* =====================================================================
+   BBA DOCX — a Word file made in the browser, offline, no library.
+   Used by the activity kits and the vocabulary trainers for the
+   student "revision sheet" downloads.
+
+     var d = BBADocx.create();
+     d.h1("Title"); d.h2("Section"); d.h3("Sub-section");
+     d.p("plain text");  d.p([{t:"bold", b:1}, " then ", {t:"red", color:"A5281B"}]);
+     d.p("small grey note", {size:9, color:"6E6E6E"});
+     d.bullet(["a ", {t:"bold", b:1}]);
+     d.table([["French","English"],["la tierra","land"]], {head:true, widths:[50,50]});
+     d.save("file name.docx");
+
+   A4, narrow margins, Calibri 11. A run may carry b, i, u, color (hex),
+   size (pt), highlight ("yellow"…). Text keeps line breaks (\n).
+   ===================================================================== */
+(function(){
+"use strict";
+if (window.BBADocx) return;
+var enc = new TextEncoder();
+function x(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,""); }
+function run(r){
+  if (typeof r === "string" || typeof r === "number") r = {t:String(r)};
+  var pr = "";
+  if (r.b) pr += "<w:b/>"; if (r.i) pr += "<w:i/>"; if (r.u) pr += '<w:u w:val="single"/>';
+  if (r.color) pr += '<w:color w:val="'+r.color+'"/>';
+  if (r.size) pr += '<w:sz w:val="'+Math.round(r.size*2)+'"/><w:szCs w:val="'+Math.round(r.size*2)+'"/>';
+  if (r.highlight) pr += '<w:highlight w:val="'+r.highlight+'"/>';
+  var parts = String(r.t==null?"":r.t).split("\n"), out = "";
+  for (var i=0;i<parts.length;i++){
+    if (i) out += "<w:r>"+(pr?"<w:rPr>"+pr+"</w:rPr>":"")+"<w:br/></w:r>";
+    if (parts[i] !== "") out += "<w:r>"+(pr?"<w:rPr>"+pr+"</w:rPr>":"")+'<w:t xml:space="preserve">'+x(parts[i])+"</w:t></w:r>";
+  }
+  return out;
+}
+function runs(c, o){
+  o = o || {};
+  var a = Array.isArray(c) ? c : [c];
+  return a.map(function(r){
+    if (o.size || o.color || o.b || o.i){
+      if (typeof r === "string" || typeof r === "number") r = {t:String(r)};
+      r = Object.assign({}, {size:o.size, color:o.color, b:o.b, i:o.i}, r);
+    }
+    return run(r);
+  }).join("");
+}
+function para(c, o){
+  o = o || {};
+  var pp = "";
+  if (o.style) pp += '<w:pStyle w:val="'+o.style+'"/>';
+  if (o.keepNext) pp += "<w:keepNext/>";
+  if (o.indent) pp += '<w:ind w:left="'+o.indent+'" w:hanging="'+(o.hanging||0)+'"/>';
+  pp += '<w:spacing w:before="'+(o.before||0)+'" w:after="'+(o.after==null?80:o.after)+'"/>';
+  if (o.shade) pp += '<w:shd w:val="clear" w:color="auto" w:fill="'+o.shade+'"/>';
+  return "<w:p><w:pPr>"+pp+"</w:pPr>"+runs(c, o)+"</w:p>";
+}
+function table(rows, o){
+  o = o || {};
+  var total = o.total || 10466, n = rows.length ? rows[0].length : 1;
+  var w = (o.widths || rows[0].map(function(){ return 100/n; })).map(function(p){ return Math.round(total*p/100); });
+  var b = '<w:tblBorders>'+["top","left","bottom","right","insideH","insideV"].map(function(s){
+    return '<w:'+s+' w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>'; }).join("")+'</w:tblBorders>';
+  var out = '<w:tbl><w:tblPr><w:tblW w:w="'+total+'" w:type="dxa"/>'+b+
+    '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>'+
+    w.map(function(v){ return '<w:gridCol w:w="'+v+'"/>'; }).join("")+'</w:tblGrid>';
+  rows.forEach(function(r, ri){
+    var head = o.head && ri === 0;
+    out += "<w:tr>"+(head?'<w:trPr><w:tblHeader/></w:trPr>':'<w:trPr><w:cantSplit/></w:trPr>');
+    r.forEach(function(c, ci){
+      out += '<w:tc><w:tcPr><w:tcW w:w="'+w[ci]+'" w:type="dxa"/>'+(head?'<w:shd w:val="clear" w:color="auto" w:fill="E8EEF5"/>':'')+'</w:tcPr>'+
+        para(c, {after:0, b: head ? 1 : 0, size: o.size})+'</w:tc>';
+    });
+    out += "</w:tr>";
+  });
+  return out + "</w:tbl>" + para("", {after:0, size:2});
+}
+/* ---- zip (stored, no compression) ---- */
+var CRC = (function(){ var t=[]; for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u){ var c = 0xFFFFFFFF; for (var i=0;i<u.length;i++) c = CRC[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function zip(files){
+  var chunks = [], cen = [], off = 0;
+  function u16(v){ return [v&255, (v>>>8)&255]; }
+  function u32(v){ return [v&255, (v>>>8)&255, (v>>>16)&255, (v>>>24)&255]; }
+  files.forEach(function(f){
+    var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    var loc = [].concat([0x50,0x4b,0x03,0x04], u16(20), u16(0x0800), u16(0), u16(0), u16(0x21),
+      u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+    chunks.push(new Uint8Array(loc), name, data);
+    cen.push([[].concat([0x50,0x4b,0x01,0x02], u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21),
+      u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off)), name]);
+    off += loc.length + name.length + data.length;
+  });
+  var cstart = off, clen = 0;
+  cen.forEach(function(c){ var h = new Uint8Array(c[0]); chunks.push(h, c[1]); clen += h.length + c[1].length; });
+  chunks.push(new Uint8Array([].concat([0x50,0x4b,0x05,0x06], u16(0), u16(0), u16(files.length), u16(files.length), u32(clen), u32(cstart), u16(0))));
+  return new Blob(chunks, {type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+}
+var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'+
+ '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="@SZ@"/><w:szCs w:val="@SZ@"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault>'+
+ '<w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="@LN@" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'+
+ '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'+
+ '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="80"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="14283F"/><w:sz w:val="34"/></w:rPr></w:style>'+
+ '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="1F4E79"/><w:sz w:val="28"/></w:rPr></w:style>'+
+ '<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="40"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:color w:val="1F4E79"/><w:sz w:val="23"/></w:rPr></w:style>'+
+ '</w:styles>';
+function create(opt){
+  opt = opt || {};
+  var body = [], BASE = Math.round((opt.size||11)*2);
+  var d = {
+    h1: function(t){ body.push(para(t, {style:"Heading1"})); return d; },
+    h2: function(t){ body.push(para(t, {style:"Heading2"})); return d; },
+    h3: function(t){ body.push(para(t, {style:"Heading3"})); return d; },
+    p:  function(c, o){ body.push(para(c, o)); return d; },
+    bullet: function(c, o){ o = Object.assign({indent:360, hanging:240}, o||{});
+      body.push(para([{t:"•  "}].concat(Array.isArray(c)?c:[c]), o)); return d; },
+    table: function(rows, o){ if (rows && rows.length) body.push(table(rows, o)); return d; },
+    blob: function(){
+      var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+
+        body.join("")+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="'+(opt.margin||720)+'" w:right="'+(opt.margin||720)+'" w:bottom="'+(opt.margin||720)+'" w:left="'+(opt.margin||720)+'" w:header="400" w:footer="400" w:gutter="0"/></w:sectPr></w:body></w:document>';
+      return zip([
+        {name:"[Content_Types].xml", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'},
+        {name:"_rels/.rels", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'},
+        {name:"word/_rels/document.xml.rels", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+        {name:"word/styles.xml", data:STYLES.replace(/@SZ@/g, String(BASE)).replace(/@LN@/g, String(opt.line||259))},
+        {name:"word/document.xml", data:doc}
+      ]);
+    },
+    save: function(name){
+      var b = d.blob(), a = document.createElement("a");
+      a.href = URL.createObjectURL(b); a.download = String(name||"revision.docx").replace(/[\\\/:*?"<>|]+/g,"-");
+      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      return b;
+    }
+  };
+  return d;
+}
+window.BBADocx = {create:create};
+})();
+
 /* Le Lexique / El Léxico — engine v3 · Dec 2026: coaching (hints and follow-up questions), plural-tolerant meanings
    Shared logic; language-specific parts live only in CFG and T blocks.
    v3 additions: direction-split SRS, dictation (TTS), leech deck, exam mode,
@@ -1381,6 +1521,7 @@ function renderListe(uid,lid){
     el("div",{class:"session-bar no-print"},
       el("button",{class:"btn small ghost",onclick:renderAccueil},T.backUnits),
       el("button",{class:"btn small ghost",style:"margin-left:auto",onclick:()=>window.print()},T.print),
+      el("button",{class:"btn small ghost",onclick:()=>listDocx(uid,lid)},"Word"),
       el("button",{class:"btn small primary",onclick:()=>startLesson(uid,lid)},T.practiseThis)),
     el("h2",null,`${uid} ${u.name} · `+T.lessonLine(lid.split(".")[1],L.title,L.ids.length)));
   const tbl=el("table",{class:"stats"},
@@ -1629,6 +1770,7 @@ function renderQ(){
   function grade(q){
     srsGrade(e.id, dict?"enfr":dir, q);
     if(q>=3)sess.ok++; else sess.wrong.push(e.id);
+    (sess.log||(sess.log=[])).push({id:e.id,q,given:inp.value.trim(),tries});
     if(dir==="enfr") markTried(e.id);                   /* every writing attempt: each word must be tried */
     if(dir==="enfr" && q>=3) markWritten(e.id);          /* writing correct: counts towards the list */
     if(sess.flow) flowNext(e.id, dir, q);
@@ -1811,6 +1953,96 @@ function claimPanel(){
   }
   return card;
 }
+/* ───────── revision sheets (Word) — for learning, not just proof of work ───────── */
+function siteName(){ return (document.title||"Vocabulary").split(/[—|·-]/)[0].trim(); }
+function stampDate(){ const d=new Date(),p=n=>(n<10?"0":"")+n; return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate()); }
+function revForms(e){ const f=e[K]; return f.length>6 ? f.slice(0,6).join(" ; ")+" ; …" : f.join(" ; "); }
+function revGloss(e){ return e.cues ? e.cues.join(" · ") : e.en.slice(0,5).join(" ; "); }
+function revEntry(d, e, extra){
+  d.bullet([{t:e[K][0],b:1}, e[K].length>1 && !e.cues ? {t:"  ("+e[K].slice(1,6).join(" ; ")+(e[K].length>6?" ; …":"")+")",color:"404040"} : "",
+            "  —  ", e.cues ? {t:"who? "+e.cues.join(" · "),i:1} : e.en.slice(0,5).join(" ; ")], {keepNext: !!extra});
+  if(e.clue && !e.cues) d.p("Clue: "+e.clue[0], {indent:600, size:9.5, color:"1F4E79", after:40});
+  if(extra) d.p(extra, {indent:600, size:9.5, color:"A5281B", after:60});
+}
+function revTable(d, ids){
+  const rows=[[CFG.key==="fr"?"French":"Spanish","English"]];
+  ids.forEach(id=>{ const e=byId[id]; if(e) rows.push([[{t:e[K][0],b:1}, e[K].length>1 && !e.cues ? " ; "+e[K].slice(1,5).join(" ; ") : ""], revGloss(e)]); });
+  d.table(rows,{head:true,widths:[45,55],size:10});
+}
+function revisionDocx(){
+  if(!window.BBADocx){ alert("Sorry — the download is not available in this browser."); return; }
+  /* ONE side of A4: dense tables, a line budget, everything cut to fit */
+  const D=BBADocx.create({size:8.5, margin:567, line:228}), W=10772, BUD=86, GREY="6E6E6E", RED="A5281B", GREEN="1D5A3A", NAVY="14283F";
+  let used=0;
+  const cut=(t,n)=>{ t=String(t||"").replace(/\s+/g," ").trim(); return t.length>n ? t.slice(0,n-1).replace(/\s+\S*$/,"")+"…" : t; };
+  const lines=(t,c)=>Math.max(1,Math.ceil(String(t||"").length/c));
+  const head=t=>{ D.p([{t,b:1,color:NAVY,size:9.5}],{before:70,after:10,keepNext:true}); used+=1.4; };
+  const exam=sess.lid==="exam";
+  const log=exam ? (sess.answers||[]).map(a=>({id:a.id,q:a.q,given:a.given,tries:0})) : (sess.log||[]);
+  const worst={}; log.forEach(r=>{ if(!worst[r.id] || r.q<worst[r.id].q) worst[r.id]=r; });
+  const all=Object.values(worst).filter(r=>byId[r.id]);
+  const weak=all.filter(r=>r.q<3 || (r.tries>0 && r.q<5));
+  const near=all.filter(r=>r.q>=3 && r.q<5 && !(r.tries>0));
+  const good=all.filter(r=>r.q>=5 && !(r.tries>0));
+  const TL=CFG.key==="fr"?"French":"Spanish";
+  D.p([{t:siteName()+" · "+(sess.label||""),b:1,size:12,color:NAVY},{t:"   "+(S.name||"Name: ……………")+"  ·  "+stampDate()+"  ·  "+sess.ok+" / "+sess.queue.length+" right",size:8.5,color:GREY}],{after:20}); used+=2;
+  head("1 · Revise these first"+(weak.length?" ("+weak.length+")":" — nothing: every word first time"));
+  if(weak.length){
+    const rows=[[TL+" (; = or)","English","You wrote"]]; let shown=0; used+=1;
+    for(const r of weak){
+      const e=byId[r.id], f=e.cues? e[K][0] : cut(e[K].join(" ; "),70), g=e.cues? cut(e.cues.join(" · "),150) : cut(e.en.slice(0,4).join(" ; "),70);
+      const y=r.q<3 ? cut(r.given||"—",30) : (r.tries>1?"2 hints":"1 hint");
+      const h=Math.max(lines(f,40),lines(g,48),lines(y,18));
+      if(used+h>BUD*0.5 && shown) break;
+      rows.push([[{t:e[K][0],b:1}].concat(!e.cues && e[K].length>1 ? [{t:cut(" ; "+e[K].slice(1).join(" ; "),60),color:"404040"}] : []), g, [{t:y,color:r.q<3?RED:GREY}]]);
+      used+=h; shown++;
+    }
+    D.table(rows,{head:true,widths:[38,46,16],size:8.5,total:W});
+    if(shown<weak.length){ D.p("+ "+(weak.length-shown)+" more: they come back first in Review.",{size:8,color:GREY,after:10}); used+=1; }
+  }
+  if(near.length){
+    head("2 · Nearly — the exact form");
+    const runs=[]; let len=0;
+    near.forEach((r,i)=>{ const e=byId[r.id]; if(i) runs.push({t:"  ·  ",color:GREY}); runs.push({t:e[K][0],b:1},{t:r.given?" (not "+cut(r.given,30)+")":"",color:RED}); len+=e[K][0].length+(r.given?r.given.length+8:0)+5; });
+    D.p(runs,{after:10}); used+=Math.ceil(len/135);
+  }
+  if(good.length){
+    head((near.length?"3":"2")+" · You knew these ("+good.length+")");
+    const t=good.map(r=>byId[r.id][K][0]).join("  ·  "); D.p(cut(t, Math.max(200,(BUD*0.62-used)*135)),{after:10}); used+=lines(t,135);
+  }
+  const lid=sess.lid, uid=lid&&lid.split(".")[0];
+  if(UNITS[uid] && UNITS[uid].lessons[lid] && used<BUD-6){
+    const L=UNITS[uid].lessons[lid];
+    head("The whole list — cover one column, test yourself · "+cut(L.title,70));
+    const ids=L.ids.filter(id=>byId[id]), rows=[[TL,"English",TL,"English"]], per=Math.ceil(ids.length/2);
+    let room=Math.floor(BUD-used-2), n=0;
+    for(let i=0;i<per && room>0;i++){
+      const a=byId[ids[i]], b=ids[i+per]?byId[ids[i+per]]:null;
+      const cell=e=>e?[[{t:cut(e.cues?e[K][0]:e[K].slice(0,2).join(" ; "),40),b:1}], cut(e.cues?e.cues[0]:e.en.slice(0,2).join(" ; "),40)]:["",""];
+      const ca=cell(a), cb=cell(b); rows.push([ca[0],ca[1],cb[0],cb[1]]); room-=1.15; n+= b?2:1;
+    }
+    D.table(rows,{head:true,widths:[24,26,24,26],size:8,total:W});
+    if(n<ids.length) D.p("+ "+(ids.length-n)+" more on the list page (Word button there).",{size:8,color:GREY,after:0});
+  }
+  D.save(siteName()+" - revision - "+(sess.label||"session").replace(/[·:]/g,"-")+(S.name?" - "+S.name:"")+" - "+stampDate()+".docx");
+}
+function listDocx(uid,lid){
+  if(!window.BBADocx) return;
+  const u=UNITS[uid], L=u.lessons[lid], D=BBADocx.create({size:8.5, margin:567, line:228}), TL=CFG.key==="fr"?"French":"Spanish";
+  const ids=L.ids.filter(id=>byId[id]), per=Math.ceil(ids.length/2), rows=[[TL+" (; = or)","English",TL+" (; = or)","English"]];
+  const cell=e=>e?[[{t:e.cues?e[K][0]:e[K].slice(0,3).join(" ; "),b:1}], e.cues?e.cues[0]:e.en.slice(0,3).join(" ; ")]:["",""];
+  for(let i=0;i<per;i++){ const a=cell(byId[ids[i]]), b=cell(ids[i+per]?byId[ids[i+per]]:null); rows.push([a[0],a[1],b[0],b[1]]); }
+  D.p([{t:siteName()+" · "+uid+" "+u.name,b:1,size:12,color:"14283F"},{t:"   "+L.title+" ("+ids.length+")",size:8.5,color:"6E6E6E"}],{after:40});
+  D.table(rows,{head:true,widths:[24,26,24,26],size:8,total:10772});
+  D.p("Cover one column, say and write the other, then check.",{size:8,color:"6E6E6E",after:0});
+  D.save(siteName()+" - "+uid+" "+lid+" - list.docx");
+}
+function revisionCard(){
+  return el("div",{class:"card"},
+    el("h3",null,"Your revision sheet"),
+    el("p",{class:"send-what"},"A Word file to keep: the words to revise first (with what you wrote), the slips to watch, and the whole list."),
+    el("div",{class:"btn-row"},el("button",{class:"btn primary",onclick:revisionDocx},"Download my revision sheet (Word)")));
+}
 addEventListener("pagehide", ()=>{ try{ pushAlert(); }catch(e){} });
 function sessionEnd(v){
   hidePad();
@@ -1823,6 +2055,7 @@ function sessionEnd(v){
     /* above the list of words to review, which can run to thirty lines:
        a panel below that is a panel nobody scrolls to */
     sendPanel(),
+    revisionCard(),
     sess.wrong.length? el("div",{class:"card"},
       el("h3",null,T.toReview),
       el("div",{style:"margin-top:8px"},
@@ -1843,7 +2076,7 @@ function examEnd(v){
     el("h2",null,T.examDone),
     el("div",{class:"kpi-row"},
       kpi(sess.queue.length,T.qs), kpi(sess.ok,T.right), kpi(p+" %",T.examScore)),
-    sendPanel());
+    sendPanel(), revisionCard());
   const wrongs=sess.answers.filter(a=>a.q<3);
   if(wrongs.length){
     const card=el("div",{class:"card"},el("h3",null,T.examWrong));
