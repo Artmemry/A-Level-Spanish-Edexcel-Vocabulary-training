@@ -217,9 +217,9 @@ const T={
   dueCard:n=>n+" palabra"+(n>1?"s":"")+" por repasar hoy",
   startReview:"Empezar el repaso →",
   unitsLabel:"Unidades",
-  unitMeta:(l,w,s,m)=>`${l} lecciones · ${w} palabras · ${s} vistas · ${m} dominadas`,
+  unitMeta:(l,w,s,m)=>`${l} lecciones · ${w} palabras`+(s?` · ${s} vistas`:"")+(m?` · ${m} dominadas`:""),
   lessonLine:(n,t,c)=>`Lección ${n} — ${t} (${c} palabras)`,
-  lessonMeta:(s,m)=>`${s} vistas · ${m} dominadas`,
+  lessonMeta:(s,m)=>[s?`${s} vistas`:"",m?`${m} dominadas`:""].filter(Boolean).join(" · "),
   accSuffix:" % de precisión",
   list:"Lista", practise:"Practicar",
   backUnits:"← Volver a las unidades", practiseThis:"Practicar esta lista",
@@ -1466,15 +1466,15 @@ function renderAccueil(){
     }
     v.append(card);
   }
-  v.append(
-    el("div",{class:"card"},
-      el("label",{for:"student-name",style:"font-weight:600;font-size:.9rem"},T.nameLabel),
-      el("input",{id:"student-name",class:"typed",style:"margin-top:8px",value:S.name||"",placeholder:T.namePh,
-        oninput:e=>{S.name=e.target.value.trim();save()}}),
-      el("label",{style:"font-weight:600;font-size:.9rem;display:block;margin-top:14px"},T.clsLabel),
-      el("p",{class:"lede",style:"font-size:.82rem;margin:2px 0 0"},T.clsHint),
-      classButtons(),
-      el("div",{class:"btn-row"},audioToggle()), voicePicker()));
+  if(!a){
+    const Lr=S.last&&UNITS[S.last.u]&&UNITS[S.last.u].lessons[S.last.l];
+    const uid0=Lr?S.last.u:UNIT_ORDER[0], lid0=Lr?S.last.l:(UNITS[uid0]&&UNITS[uid0].lessonOrder[0]);
+    const L0=uid0&&lid0&&UNITS[uid0].lessons[lid0];
+    if(L0) v.append(el("div",{class:"card start-card",style:"margin-top:14px;border:2px solid var(--bleu)"},
+      el("h3",null,Lr?"Continúa · Continue":"Empieza aquí · Start here"),
+      el("p",{class:"lede",style:"margin:2px 0 8px;font-size:.92rem"},uid0+" · "+UNITS[uid0].name+" — "+T.lessonLine(lid0.split(".")[1],L0.title,L0.ids.length)),
+      el("div",{class:"btn-row",style:"margin:0"},el("button",{class:"btn primary",onclick:()=>startLesson(uid0,lid0)},T.practise+" →"))));
+  }
   if(dueN) v.append(el("div",{class:"card",style:"margin-top:14px;border-color:var(--rouge)"},
     el("h3",null,T.dueCard(dueN)),
     el("div",{class:"btn-row"},el("button",{class:"btn primary",onclick:()=>go("revision")},T.startReview))));
@@ -1511,6 +1511,17 @@ function renderAccueil(){
       v.append(wrap);
     }
   });
+  v.append(el("details",{class:"card me-card",style:"margin-top:18px"},
+    el("summary",{style:"cursor:pointer;font-weight:600"},"Tu nombre, tu clase, el audio"),
+    el("div",{style:"margin-top:10px"},
+      el("label",{for:"student-name",style:"font-weight:600;font-size:.9rem"},T.nameLabel),
+      el("input",{id:"student-name",class:"typed",style:"margin-top:8px",value:S.name||"",placeholder:T.namePh,
+        oninput:e=>{S.name=e.target.value.trim();save()}}),
+      el("label",{style:"font-weight:600;font-size:.9rem;display:block;margin-top:14px"},T.clsLabel),
+      el("p",{class:"lede",style:"font-size:.82rem;margin:2px 0 0"},T.clsHint),
+      classButtons(),
+      el("div",{class:"btn-row"},audioToggle()), voicePicker())));
+  if(!S.name){ const d=v.querySelector(".me-card"); if(d) d.open=true; }
 }
 
 /* — liste (printable) — */
@@ -1644,6 +1655,7 @@ function flowUpgrade(id, dir){
   if(dir === "enfr") F.written.add(id);
 }
 function startLesson(uid,lid){
+  S.last={u:uid,l:lid,t:Date.now()}; save();
   const tm=taskModeFor(lid);
   if(tm) return startTaskLesson(uid,lid,tm);
   go("accueil");

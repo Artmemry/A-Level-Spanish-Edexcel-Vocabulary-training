@@ -22,6 +22,7 @@
 .howto b.btnname{white-space:nowrap}
 @media(max-width:600px){.howto .howto-body{padding:0 16px 14px 16px}}
 </style>
+<style id="bba-home-tidy">.u-bar{display:none!important}.me-card>summary{list-style:none}.me-card>summary::-webkit-details-marker{display:none}.me-card>summary::before{content:"\25B8  "}.me-card[open]>summary::before{content:"\25BE  "}</style>
 <style id="bba-howto-compact">
 .howto .howto-body{max-width:none;padding:0 20px 14px 20px;font-size:.9rem;line-height:1.5}
 .howto h2{font-size:1.15rem;margin:0 0 8px}
@@ -63,7 +64,7 @@
 <script>
 (function(){var d=document.getElementById("bba-howto"),k="bba-howto-seen:"+d.getAttribute("data-site"),seen=false;
 try{seen=localStorage.getItem(k)==="1"}catch(e){}
-if(!seen){d.open=true;try{localStorage.setItem(k,"1")}catch(e){}}})();
+try{localStorage.setItem(k,"1")}catch(e){}})();
 </script>
   <section id="view-accueil"></section>
   <section id="view-revision" class="hidden"></section>
