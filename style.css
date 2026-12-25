@@ -265,6 +265,14 @@ footer.site{max-width:1060px; margin:0 auto; padding:20px; border-top:1px solid 
 .accent-pad button:hover{border-color:var(--bleu); background:var(--bleu-pale)}
 .accent-pad button:active{background:var(--bleu); color:#fff}
 body.pad-on main{padding-bottom:150px}
+/* On a phone the pad is a flat strip at the bottom, and the message after an
+   answer is scrolled above it, so a hint is never hidden (Dec 2026). */
+@media (max-width:620px){
+  .accent-pad{left:0; right:0; bottom:0; transform:none; width:auto; max-width:none; border-radius:12px 12px 0 0; border-width:1.5px 0 0;
+    padding:6px 6px max(6px, env(safe-area-inset-bottom)); gap:3px; box-shadow:0 -3px 14px rgba(26,36,64,.14)}
+  .accent-pad button{flex:1 1 11%; min-width:0; max-width:15%; font-size:1.15rem; padding:9px 0}
+  .feedback{scroll-margin-bottom:130px; scroll-margin-top:12px}
+}
 
 /* ── speak buttons ── */
 button.speak{

@@ -1778,7 +1778,8 @@ function renderQ(){
   const coachBox=el("div");
   const reveal=el("button",{class:"btn ghost",style:"display:none"},T.coachShow);
   reveal.addEventListener("click",()=>{ if(done)return; if(askSib) finish(askSib,4); else finish(lastRes||{q:1,msg:T.wrong,cls:"bad"},1); });
-  function say(cls,...kids){ coachBox.replaceChildren(el("div",{class:"feedback "+cls},...kids)); reveal.style.display=""; }
+  function say(cls,...kids){ coachBox.replaceChildren(el("div",{class:"feedback "+cls},...kids)); reveal.style.display="";
+    if(window.innerWidth<=620){ const f=coachBox.firstElementChild; if(f&&f.scrollIntoView) f.scrollIntoView({block:"nearest"}); } }
   function grade(q){
     srsGrade(e.id, dict?"enfr":dir, q);
     if(q>=3)sess.ok++; else sess.wrong.push(e.id);
