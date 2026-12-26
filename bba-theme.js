@@ -37,6 +37,8 @@
   'html[data-theme=dark][data-theme-mode=vars] .bba-dk-ink{color:var(--bba-fg,var(--ink))!important}' +
   'html[data-theme=dark][data-theme-mode=vars] .bba-dk-bg{background-color:var(--bba-bg,var(--card))!important;border-color:var(--line-strong)!important}' +
   /* the "sent to your teacher" strip on the home pages */
+  /* the verdict after each answer in the vocabulary apps */
+  'html[data-theme=dark][data-theme-mode=vars] .feedback.good{color:#A6E3BC!important}html[data-theme=dark][data-theme-mode=vars] .feedback.bad{color:#FFB3BA!important}html[data-theme=dark][data-theme-mode=vars] .feedback.info{color:#B9CEFA!important}' +
   'html[data-theme=dark][data-theme-mode=vars] .sendbar{color:var(--ink)}' +
   'html[data-theme=dark][data-theme-mode=vars] .sendbar.waiting{background:#33290F!important;border-bottom-color:#6B5520!important}' +
   'html[data-theme=dark][data-theme-mode=vars] .sendbar.waiting .dot{background:var(--or)!important}' +
