@@ -424,7 +424,7 @@ function el(tag,attrs,...kids){
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function pct(a,b){return b?Math.round(100*a/b):0}
 function stripAcc(s){return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/œ/g,"oe").replace(/æ/g,"ae")}
-function normFr(s){return s.toLowerCase().replace(/’/g,"'").replace(/\s*\([^)]*\)/g,"").replace(/\.{3}$/,"").replace(/[¡!¿?]/g,"").replace(/\s+/g," ").trim()}
+function normFr(s){return s.toLowerCase().replace(/’/g,"'").replace(/\s*\([^)]*\)/g,"").replace(/\s*(?:\.{2,}|…)\s*/g," ").replace(/[¡!¿?]/g,"").replace(/\s+/g," ").trim()}
 function stripArt(s){return s.replace(CFG.artRe,"")}
 function expandEn(s){
   return s
@@ -438,7 +438,7 @@ function expandEn(s){
    .replace(/\b(\w+)'re\b/g,"$1 are")
    .replace(/\b(\w+)'d\b/g,"$1 would");
 }
-function normEn(s){return expandEn(s.toLowerCase().replace(/’/g,"'")).replace(/-/g," ").replace(/(\w)iz(e[sdr]?|ing|ation)\b/g,"$1is$2").replace(/\s*\([^)]*\)/g,"").replace(/\.{3}$/,"").replace(/[!?.]+$/,"").replace(/\s+/g," ").trim()}
+function normEn(s){return expandEn(s.toLowerCase().replace(/’/g,"'")).replace(/-/g," ").replace(/(\w)iz(e[sdr]?|ing|ation)\b/g,"$1is$2").replace(/\s*\([^)]*\)/g,"").replace(/\s*(?:\.{2,}|…)\s*/g," ").replace(/[!?.]+$/,"").replace(/\s+/g," ").trim()}
 
 /* ───────── phrase marking ─────────
    Items of 4+ words (quotations, expressions) are marked on MEANING, not wording:
@@ -601,7 +601,7 @@ function xLexkey(s){
 }
 function xCanonEn(s){
   s=s.toLowerCase().replace(/’/g,"'").replace(/-/g," ").replace(/\s*\([^)]*\)/g,"");
-  s=s.replace(/^(the |a |an |to )/,"").replace(/\.{3}$/,"");
+  s=s.replace(/^(the |a |an |to )/,"").replace(/\s*(?:\.{2,}|…)\s*/g," ");
   return s.replace(/\s+/g," ").trim();
 }
 const GLOSS_TO_ENTRIES={}, LEX_TO_GLOSSES={};
