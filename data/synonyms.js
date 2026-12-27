@@ -12,6 +12,7 @@
 window.SYNONYMS = {
 
 tg: [
+  {w:["tardar","tardar en","tardar mucho","llevar tiempo","llevar mucho tiempo","tomar tiempo"], for:["to take time","to take a long time"]},
 
 /* ── familia y relaciones ── */
 ["la esposa","la mujer","la cónyuge"],
