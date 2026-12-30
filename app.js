@@ -150,7 +150,7 @@ window.BBADocx = {create:create};
 const CFG={
   key:"es",                       // corpus field with target-language variants
   ls:"lexico-es-v1",              // storage key (kept from v2 for migration)
-  prefix:"LEXES2.",               // export code prefix (payload v2)
+  prefix:"LEXES3.",               // export code prefix (payload v2)
   ttsLang:"es-ES",
   artRe:/^(el |la |los |las |un |una |unos |unas |lo )/,
   accents:["á","é","í","ó","ú","ñ","ü","¡","¿"],
@@ -1389,7 +1389,7 @@ function assignment(){
   if(!a||!a.label||!Array.isArray(a.lessons)||!a.lessons.length) return null;
   const since=Date.parse(a.since||"2000-01-01");
   /* a list is done once every word has been written at least once (English → target
-     language) since the task was set, and 80 % of its words have been written correctly
+     language) since the task was set, and 70 % of its words have been written correctly
      at some point since then; reading alone never completes it */
   const done=a.lessons.map(lid=>listDone(lid,since));
   const due=a.due ? new Date(a.due+"T23:59:59") : null;
@@ -1558,7 +1558,7 @@ let sess=null, lessonPrefs={dir:"mixte"}, revLen=20;
      reading (target language → English): until the student recognises the
        word — then that word moves on to writing, later in the same session;
      writing (English → target language): compulsory, and what counts the list
-       as done (every word written at least once since the task was set, and 80 %
+       as done (every word written at least once since the task was set, and 70 %
        of its words written correctly);
      dictation: only if the teacher added it when setting the task.
    The teacher can also switch reading off, for a group that should go straight
@@ -1567,10 +1567,10 @@ let sess=null, lessonPrefs={dir:"mixte"}, revLen=20;
    ═══════════════════════════════════════════════════════════════════ */
 const PH = /^es/.test(CFG.ttsLang||"") ? {read:"Leer", write:"Escribir", dict:"Dictado", go:"Empezar", lang:"Spanish"}
                                        : {read:"Lire", write:"Écrire", dict:"Dictée", go:"Commencer", lang:"French"};
-const DONE_SHARE = 0.80;
-function markWritten(id){ S.wr = S.wr || {}; S.wr[id] = Date.now(); }
+const DONE_SHARE = 0.70;
+function markWritten(id){ S.wr = S.wr || {}; S.wr[id] = Date.now(); noteFinished(id); }
 /* every attempt at writing a word, right or wrong: completion needs each word tried */
-function markTried(id){ S.wt = S.wt || {}; S.wt[id] = Date.now(); }
+function markTried(id){ S.wt = S.wt || {}; S.wt[id] = Date.now(); noteFinished(id); }
 function listCounts(lid, since){
   const [uid] = lid.split("."), L = UNITS[uid] && UNITS[uid].lessons[lid];
   if(!L) return null;
@@ -1580,12 +1580,12 @@ function listCounts(lid, since){
   const tried = L.ids.filter(id => wt[id] >= since || wr[id] >= since).length;
   return {n, right, tried};
 }
-/* done = every word written at least once, and 80 % of the words written correctly */
+/* done = every word written at least once, and 70 % of the words written correctly */
 function listDone(lid, since){
   const k = listCounts(lid, since);
   return !k || (k.tried >= k.n && k.right >= Math.ceil(DONE_SHARE * k.n));
 }
-/* how many more words must be written correctly to reach 80 % (kept for the code) */
+/* how many more words must be written correctly to reach 70 % (kept for the code) */
 function writtenNeed(lid, since){
   const k = listCounts(lid, since);
   return k ? Math.max(0, Math.ceil(DONE_SHARE * k.n) - k.right) : 0;
@@ -1610,7 +1610,7 @@ function startTaskLesson(uid, lid, mode){
   const v=$("#view-accueil"); v.innerHTML="";
   const L=UNITS[uid].lessons[lid];
   const steps=[mode.read ? [PH.read, "read each word and type the English. Once you know a word, it moves on to writing."] : null,
-               [PH.write, "type the "+PH.lang+" for each word. This is what counts: the list is done when you have written every word at least once and got 80 % of them right."],
+               [PH.write, "type the "+PH.lang+" for each word. This is what counts: the list is done when you have written every word at least once and got 70 % of them right."],
                mode.dict ? [PH.dict, "listen and type what you hear, once you have written the word."] : null].filter(Boolean);
   v.append(
     el("div",{class:"session-bar"},el("button",{class:"btn small ghost",onclick:renderAccueil},T.back)),
@@ -2193,6 +2193,58 @@ function renderSuivi(){
           if(confirm(T.resetConfirm)){localStorage.removeItem(CFG.ls);S=load();renderSuivi()}
         }},T.reset))));
 }
+/* LZ78-style text compression, after lz-string by Pieroxy (MIT licence), writing only
+   letters, digits, - and _ so that a code can travel in a form's address unchanged. */
+var CODE64="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function squeeze(s){
+  var dict={}, fresh={}, w="", enlarge=2, size=3, bits=2, out="", val=0, pos=0;
+  function put(n,v){ for(var i=0;i<n;i++){ val=(val<<1)|(v&1); if(++pos===6){ out+=CODE64.charAt(val); pos=0; val=0; } v>>=1; } }
+  function grow(){ if(--enlarge===0){ enlarge=Math.pow(2,bits); bits++; } }
+  function emit(){
+    if(Object.prototype.hasOwnProperty.call(fresh,w)){
+      var c=w.charCodeAt(0);
+      if(c<256){ put(bits,0); put(8,c); } else { put(bits,1); put(16,c); }
+      grow(); delete fresh[w];
+    } else put(bits,dict[w]);
+    grow();
+  }
+  for(var i=0;i<s.length;i++){
+    var c=s.charAt(i);
+    if(!Object.prototype.hasOwnProperty.call(dict,c)){ dict[c]=size++; fresh[c]=true; }
+    if(Object.prototype.hasOwnProperty.call(dict,w+c)) w+=c;
+    else { emit(); dict[w+c]=size++; w=c; }
+  }
+  if(w!=="") emit();
+  put(bits,2);
+  while(pos) put(1,0);
+  return out;
+}
+/* The day a list was first completed: every word written, and enough of them right. */
+function listFinished(lid){
+  const L=(UNITS[lid.split(".")[0]]||{lessons:{}}).lessons[lid];
+  return !!L && L.ids.length>0 && listDone(lid,0);
+}
+function noteFinished(id){
+  try{
+    const e=byId[id], lid=e&&e.lesson; if(!lid) return;
+    S.fin=S.fin||{};
+    if(!S.fin[lid] && listFinished(lid)){ S.fin[lid]=Math.floor(Date.now()/DAY); save(); }
+  }catch(err){}
+}
+/* lists completed before this was kept: the last day they were worked on */
+function finishedDays(){
+  S.fin=S.fin||{};
+  UNIT_ORDER.forEach(uid=>UNITS[uid].lessonOrder.forEach(lid=>{
+    if(S.fin[lid] || !listFinished(lid)) return;
+    let d=0;
+    Object.keys(S.ans||{}).forEach(k=>{ if(S.ans[k][lid] && +k>d) d=+k; });
+    (S.sessions||[]).forEach(x=>{ if(x.lid===lid && x.t/DAY>d) d=Math.floor(x.t/DAY); });
+    if(d) S.fin[lid]=d;
+  }));
+  save();
+  const out={}; Object.keys(S.fin).forEach(lid=>{ if(listFinished(lid)) out[lid]=S.fin[lid]; });
+  return out;
+}
 function buildExportCode(){
   const u={};
   UNIT_ORDER.forEach(uid=>{
@@ -2202,7 +2254,7 @@ function buildExportCode(){
     const ds=dirStats(ids);
     u[uid]=[s.length,ids.length,ids.filter(isMastered).length,pct(c,a),a,ds.c,ds.p,ids.filter(isMasteredC).length];   /* …, comprehension %, production %, comprehension-mastered */   /* …, answered (all time) */
   });
-  let l=[];
+  const l=[];
   const _a2=assignment(); const TS=_a2?ansSince(_a2.since):null;
   UNIT_ORDER.forEach(uid=>UNITS[uid].lessonOrder.forEach(lid=>{
     const ids=UNITS[uid].lessons[lid].ids;
@@ -2226,18 +2278,10 @@ function buildExportCode(){
        ansT:TS?Object.keys(TS).reduce((n,k)=>n+TS[k],0):null, ts:_a2?Math.floor(_a2.since/DAY):null,
        accC:dirStats(CORPUS.map(e=>e.id)).c, accP:dirStats(CORPUS.map(e=>e.id)).p, mastC:CORPUS.map(e=>e.id).filter(isMasteredC).length},
     u,l,x, a:a2?{lab:a2.label,done:a2.done}:null};
-  let code=CFG.prefix+btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-  if(code.length>3800){ // MS Forms long-answer safety: keep weakest 30 lessons
-    payload.l=l.slice().sort((p,q2)=>p[3]-q2[3]).slice(0,30);
-    payload.lt=true;
-    code=CFG.prefix+btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-  }
-  /* Still long: the claims are the next thing to go, keep the most recent few. */
-  if(code.length>3800 && payload.c && payload.c.length>8){
-    payload.c=payload.c.slice(-8);
-    code=CFG.prefix+btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
-  }
-  return code;
+  /* for the homework tracker: when each list was first completed, and words tried and right in writing */
+  payload.fin=finishedDays();
+  payload.wt={}; l.forEach(r=>{ const c=listCounts(r[0],0); if(c&&c.tried) payload.wt[r[0]]=[c.tried,c.right]; });
+  return CFG.prefix+squeeze(JSON.stringify(payload));
 }
 function downloadBackup(){
   const blob=new Blob([JSON.stringify(S)],{type:"application/json"});
