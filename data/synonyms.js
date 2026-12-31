@@ -103,7 +103,7 @@ tg: [
 {w:["esconder", "ocultar", "encubrir"], for:["to hide"]},
 {w:["extrañar", "sorprender", "asombrar"], for:["to surprise"]},
 {w:["hacerse pasar por", "fingir ser", "simular ser", "pretender ser"], for:["to pretend to be"]},
-{w:["huir", "escapar", "escaparse", "fugarse", "darse a la fuga"], for:["to escape"]},
+{w:["huir", "escapar", "escaparse", "fugarse", "darse a la fuga"], for:["to flee"]},
 {w:["abrumador", "agobiante", "aplastante", "arrollador", "arrolladora"], for:["overwhelming"]},
 {w:["pasmoso", "asombroso", "asombrosa", "sorprendente", "increíble", "alucinante"], for:["amazing"]},
 {w:["atónito", "asombrado", "asombrada", "estupefacto", "estupefacta", "pasmado", "pasmada", "boquiabierto", "boquiabierta"], for:["astonished"]},
