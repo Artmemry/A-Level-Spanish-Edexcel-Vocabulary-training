@@ -38,6 +38,8 @@
   'html[data-theme=dark][data-theme-mode=vars] .bba-dk-bg{background-color:var(--bba-bg,var(--card))!important;border-color:var(--line-strong)!important}' +
   /* the "sent to your teacher" strip on the home pages */
   /* the verdict after each answer in the vocabulary apps */
+  /* filled buttons are light in the dark palette: always dark text on them, whatever the check below decides */
+  'html[data-theme=dark][data-theme-mode=vars] .btn.primary,html[data-theme=dark][data-theme-mode=vars] .btn.primary:hover{color:#12151C!important}html[data-theme=dark][data-theme-mode=vars] .btn.primary:hover{background:#A9C3FA!important;border-color:#A9C3FA!important}html[data-theme=dark][data-theme-mode=vars] .btn.primary:disabled{opacity:.6}' +
   'html[data-theme=dark][data-theme-mode=vars] .feedback.good{color:#A6E3BC!important}html[data-theme=dark][data-theme-mode=vars] .feedback.bad{color:#FFB3BA!important}html[data-theme=dark][data-theme-mode=vars] .feedback.info{color:#B9CEFA!important}' +
   'html[data-theme=dark][data-theme-mode=vars] .sendbar{color:var(--ink)}' +
   'html[data-theme=dark][data-theme-mode=vars] .sendbar.waiting{background:#33290F!important;border-bottom-color:#6B5520!important}' +
@@ -141,11 +143,11 @@
       var back = behind(e);
       if (ratio(fg, back) >= 3.6) continue;
       if (rl(back) > .3){                  /* light ground (a button filled with link blue): dark text */
-        e.classList.add("bba-dk-fix");
+        e.classList.remove("bba-dk-ink"); e.classList.add("bba-dk-fix");
       } else {                             /* dark ground: a light version of the text's own colour */
         var hf = hsl(fg);
         e.style.setProperty("--bba-fg", hf.s < .15 ? "#E7E9EF" : hslStr(hf.h, Math.min(Math.max(hf.s, .45), .75), .76));
-        e.classList.add("bba-dk-ink");
+        e.classList.remove("bba-dk-fix"); e.classList.add("bba-dk-ink");
       }
     }
   }
