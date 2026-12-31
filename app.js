@@ -217,8 +217,8 @@ const T={
   dueCard:n=>n+" palabra"+(n>1?"s":"")+" por repasar hoy",
   startReview:"Empezar el repaso →",
   unitsLabel:"Unidades",
-  unitMeta:(l,w,s,m)=>`${l} lecciones · ${w} palabras`+(s?` · ${s} vistas`:"")+(m?` · ${m} dominadas`:""),
-  lessonLine:(n,t,c)=>`Lección ${n} — ${t} (${c} palabras)`,
+  unitMeta:(l,w,s,m)=>`${l} ${l===1?"lección":"lecciones"} · ${w} palabras`+(s?` · ${s} vistas`:"")+(m?` · ${m} dominadas`:""),
+  lessonLine:(n,t,c)=>(+n>999?t:`Lección ${n} — ${t}`)+` (${c} palabras)`,
   lessonMeta:(s,m)=>[s?`${s} vistas`:"",m?`${m} dominadas`:""].filter(Boolean).join(" · "),
   accSuffix:" % de precisión",
   list:"Lista", practise:"Practicar",
@@ -277,7 +277,7 @@ const T={
   thUnit:"Unit", thSeen:"Words practised", thMast:"Mastered (production)", thAcc:"Accuracy", thAccC:"Comprehension accuracy", thAccP:"Production accuracy",
   weakLessons:"Lessons to work on — lowest accuracy",
   weakEmpty:"Not enough yet — practise a few lessons.",
-  weakLine:(u,n)=>`${u} · Lesson ${n}`,
+  weakLine:(u,n)=>+n>999?"Own list":`${u} · Lesson ${n}`,
   examsHist:"Your self-checks",
   sendTitle:"Send to your teacher",
   sendFormsTxt:"Press “Send via MS Forms”: the form opens with your name and your code already filled in — you just press Submit. The code holds your statistics and the name you typed on Home, nothing else.",
@@ -290,7 +290,7 @@ const T={
   restored:"Backup restored.", badFile:"File not recognised — choose a backup exported from this site.",
   noName:"(sin nombre)",
   backupFile:"lexico-progreso.json",
-  sessionLabel:(u,n)=>`${u} · Lección ${n}`, reviewLabel:"Repaso", examLabel:"Self-check",
+  sessionLabel:(u,n)=>+n>999?((UNITS[u]&&UNITS[u].lessons[u+"."+n]||{}).title||"Own list"):`${u} · Lección ${n}`, reviewLabel:"Repaso", examLabel:"Self-check",
   /* coaching (sentences English, buttons Spanish) */
   coachShow:"Ver la respuesta", coachSkip:"Ver la respuesta",
   numberTier:v=>"Right — that is the other number (singular / plural). The list gives: “"+v+"”.",
@@ -332,6 +332,9 @@ function load(){
 }
 function save(){ try{ localStorage.setItem(CFG.ls, JSON.stringify(S)); }catch(e){} }
 
+/* lists brought in by a link (own-lists.js): practised like the others, never in the code sent to the teacher */
+const OWNU=(window.OWN&&window.OWN.UNIT)||"\u0000";
+const isOwn=x=>String(x||"").indexOf(OWNU+".")===0;
 /* ───────── indexes ───────── */
 const K=CFG.key;
 const byId={}; CORPUS.forEach(e=>byId[e.id]=e);
@@ -1188,7 +1191,7 @@ function agoText(ms){
 }
 /* what the code is about to say, in words, so the student knows what travels */
 function sendSummary(){
-  const ids = CORPUS.map(e=>e.id);
+  const ids = CORPUS.map(e=>e.id).filter(x=>!isOwn(x));
   const seen = ids.filter(isSeen).length, mast = ids.filter(isMastered).length;
   let a=0,c=0;
   ids.forEach(id=>["f","r"].forEach(d=>{ const r=recOf(id,d); if(r){ a+=r.seen; c+=r.ok; } }));
@@ -1478,7 +1481,7 @@ function renderAccueil(){
     const L0=uid0&&lid0&&UNITS[uid0].lessons[lid0];
     if(L0) v.append(el("div",{class:"card start-card",style:"margin-top:14px;border:2px solid var(--bleu)"},
       el("h3",null,Lr?"Continúa · Continue":"Empieza aquí · Start here"),
-      el("p",{class:"lede",style:"margin:2px 0 8px;font-size:.92rem"},uid0+" · "+UNITS[uid0].name+" — "+T.lessonLine(lid0.split(".")[1],L0.title,L0.ids.length)),
+      el("p",{class:"lede",style:"margin:2px 0 8px;font-size:.92rem"},(uid0===OWNU?"":uid0+" · "+UNITS[uid0].name+" — ")+T.lessonLine(lid0.split(".")[1],L0.title,L0.ids.length)),
       el("div",{class:"btn-row",style:"margin:0"},el("button",{class:"btn primary",onclick:()=>startLesson(uid0,lid0)},T.practise+" →"))));
   }
   if(dueN) v.append(el("div",{class:"card",style:"margin-top:14px;border-color:var(--rouge)"},
@@ -1488,6 +1491,8 @@ function renderAccueil(){
     el("h3",null,T.leechTitle+" ("+lee.length+")"),
     el("p",{style:"margin:4px 0 0;color:var(--ink-soft);font-size:.9rem"},T.leechCard(lee.length)),
     el("div",{class:"btn-row"},el("button",{class:"btn",onclick:startLeech},T.leechGo))));
+  if(window.OWN&&window.OWN.broken) v.append(el("div",{class:"card",style:"margin-top:14px;border-color:var(--rouge)"},
+    el("p",{style:"margin:0"},"The list in this link could not be read: part of the link is probably missing. Copy the whole link again, or ask your teacher to resend it.")));
   v.append(el("div",{class:"section-label"},T.unitsLabel));
   UNIT_ORDER.forEach(uid=>{
     const u=UNITS[uid];
@@ -1517,6 +1522,9 @@ function renderAccueil(){
       v.append(wrap);
     }
   });
+  if(window.OWN) v.append(el("div",{class:"card",style:"margin-top:18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"},
+    el("div",{style:"flex:1;min-width:220px"},el("b",null,"Your own words"),el("div",{class:"u-meta"},"Drop an Excel table of Spanish and English words, practise it here, and share it as a link.")),
+    el("button",{class:"btn",onclick:()=>{location.href="make-list.html"}},"Make your own list")));
   v.append(el("details",{class:"card me-card",style:"margin-top:18px"},
     el("summary",{style:"cursor:pointer;font-weight:600"},"Tu nombre, tu clase, el audio"),
     el("div",{style:"margin-top:10px"},
@@ -1540,7 +1548,7 @@ function renderListe(uid,lid){
       el("button",{class:"btn small ghost",style:"margin-left:auto",onclick:()=>window.print()},T.print),
       el("button",{class:"btn small ghost",onclick:()=>listDocx(uid,lid)},"Word"),
       el("button",{class:"btn small primary",onclick:()=>startLesson(uid,lid)},T.practiseThis)),
-    el("h2",null,`${uid} ${u.name} · `+T.lessonLine(lid.split(".")[1],L.title,L.ids.length)));
+    el("h2",null,(uid===OWNU?"":`${uid} ${u.name} · `)+T.lessonLine(lid.split(".")[1],L.title,L.ids.length)));
   const tbl=el("table",{class:"stats"},
     el("thead",null,el("tr",null,el("th",null,T.colTarget),el("th",null,T.colEn),el("th",{class:"no-print",style:"width:70px"},T.colStatus))));
   const tb=el("tbody");
@@ -1927,7 +1935,7 @@ function nextBtn(){
    A student pressing "my version counts too" is telling the teacher the list
    is wrong. That has to reach the teacher without waiting for them to hand a
    code in, so the claims are batched and sent once, at the end of the lesson. */
-function pendingClaims(){ return (S.claims||[]).filter(c=>!c.s); }
+function pendingClaims(){ return (S.claims||[]).filter(c=>!c.s && !isOwn(c.id)); }
 function markClaimsSent(){ (S.claims||[]).forEach(c=>c.s=1); save(); }
 function claimLine(c){
   const e=byId[c.id];
@@ -2066,14 +2074,16 @@ addEventListener("pagehide", ()=>{ try{ pushAlert(); }catch(e){} });
 function sessionEnd(v){
   hidePad();
   v.innerHTML="";
-  S.sessions.push({t:Date.now(),n:sess.queue.length,ok:sess.ok,label:sess.label,lid:sess.lid});save();
+  const own=isOwn(sess.lid);
+  if(!own) S.sessions.push({t:Date.now(),n:sess.queue.length,ok:sess.ok,label:sess.label,lid:sess.lid});
+  save();
   v.append(
     el("h2",null,T.sessDone),
     el("div",{class:"kpi-row"},
       kpi(sess.queue.length,T.qs), kpi(sess.ok,T.right), kpi(pct(sess.ok,sess.queue.length)+" %",T.prec)),
     /* above the list of words to review, which can run to thirty lines:
        a panel below that is a panel nobody scrolls to */
-    sendPanel(),
+    own? el("div",{class:"card"},el("p",{style:"margin:0"},"This list is not one of the site's own lists, so it is not part of the progress you send to your teacher. If your teacher wants to see your work, download the revision sheet below and hand it in.")) : sendPanel(),
     revisionCard(),
     sess.wrong.length? el("div",{class:"card"},
       el("h3",null,T.toReview),
@@ -2267,12 +2277,12 @@ function finishedDays(){
     if(d) S.fin[lid]=d;
   }));
   save();
-  const out={}; Object.keys(S.fin).forEach(lid=>{ if(listFinished(lid)) out[lid]=S.fin[lid]; });
+  const out={}; Object.keys(S.fin).forEach(lid=>{ if(!isOwn(lid) && listFinished(lid)) out[lid]=S.fin[lid]; });
   return out;
 }
 function buildExportCode(){
-  const u={};
-  UNIT_ORDER.forEach(uid=>{
+  const u={}, SITE=CORPUS.filter(e=>e.unit!==OWNU), ORDER=UNIT_ORDER.filter(x=>x!==OWNU);
+  ORDER.forEach(uid=>{
     const ids=UNITS[uid].ids, s=ids.filter(isSeen);
     if(!s.length)return;
     let a=0,c=0; ids.forEach(id=>["f","r"].forEach(d=>{const r=recOf(id,d);if(r){a+=r.seen;c+=r.ok}}));
@@ -2281,7 +2291,7 @@ function buildExportCode(){
   });
   const l=[];
   const _a2=assignment(); const TS=_a2?ansSince(_a2.since):null;
-  UNIT_ORDER.forEach(uid=>UNITS[uid].lessonOrder.forEach(lid=>{
+  ORDER.forEach(uid=>UNITS[uid].lessonOrder.forEach(lid=>{
     const ids=UNITS[uid].lessons[lid].ids;
     const s=ids.filter(isSeen); if(!s.length)return;
     let a=0,c=0; ids.forEach(id=>["f","r"].forEach(d=>{const r=recOf(id,d);if(r){a+=r.seen;c+=r.ok}}));
@@ -2292,16 +2302,16 @@ function buildExportCode(){
   const x=S.exams.slice(-5).map(e2=>[Math.round(e2.t/DAY),e2.pct,e2.n]);
   const a2=assignment();
   /* answers the student claimed were also right — the teacher decides */
-  const cl=(S.claims||[]).slice(-25).map(c=>[c.id,c.a,c.g]);
+  const cl=(S.claims||[]).filter(c=>!isOwn(c.id)).slice(-25).map(c=>[c.id,c.a,c.g]);
   const payload={v:2,n:S.name||T.noName,t:Date.now(),k:S.cls||"",
     c:cl,
-    o:{seen:CORPUS.map(e=>e.id).filter(isSeen).length,total:CORPUS.length,
-       mast:CORPUS.map(e=>e.id).filter(isMastered).length,sess:S.sessions.length,lee:leeches().length,
-       ans:Object.keys(S.srs).reduce((n,k)=>n+(S.srs[k].seen||0),0),
-       ansW:Object.keys(S.srs).reduce((n,k)=>n+(/\|f$/.test(k)?(S.srs[k].seen||0):0),0),
-       ansR:Object.keys(S.srs).reduce((n,k)=>n+(/\|r$/.test(k)?(S.srs[k].seen||0):0),0),
-       ansT:TS?Object.keys(TS).reduce((n,k)=>n+TS[k],0):null, ts:_a2?Math.floor(_a2.since/DAY):null,
-       accC:dirStats(CORPUS.map(e=>e.id)).c, accP:dirStats(CORPUS.map(e=>e.id)).p, mastC:CORPUS.map(e=>e.id).filter(isMasteredC).length},
+    o:{seen:SITE.map(e=>e.id).filter(isSeen).length,total:SITE.length,
+       mast:SITE.map(e=>e.id).filter(isMastered).length,sess:S.sessions.length,lee:leeches().length,
+       ans:Object.keys(S.srs).filter(k=>!isOwn(k)).reduce((n,k)=>n+(S.srs[k].seen||0),0),
+       ansW:Object.keys(S.srs).filter(k=>!isOwn(k)).reduce((n,k)=>n+(/\|f$/.test(k)?(S.srs[k].seen||0):0),0),
+       ansR:Object.keys(S.srs).filter(k=>!isOwn(k)).reduce((n,k)=>n+(/\|r$/.test(k)?(S.srs[k].seen||0):0),0),
+       ansT:TS?Object.keys(TS).filter(k=>!isOwn(k)).reduce((n,k)=>n+TS[k],0):null, ts:_a2?Math.floor(_a2.since/DAY):null,
+       accC:dirStats(SITE.map(e=>e.id)).c, accP:dirStats(SITE.map(e=>e.id)).p, mastC:SITE.map(e=>e.id).filter(isMasteredC).length},
     u,l,x, a:a2?{lab:a2.label,done:a2.done}:null};
   /* for the homework tracker: when each list was first completed, and words tried and right in writing */
   payload.fin=finishedDays();
