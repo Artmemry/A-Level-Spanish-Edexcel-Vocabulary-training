@@ -960,7 +960,9 @@ function frTiers(raw, variants, allowFuzzy){
     if(rawHasArt && !varHasArt) return {q:5,msg:T.exact,cls:"good"};
     return {q:3,msg:T.artTier,cls:"good"};
   }
-  if(allowFuzzy && vars.some(v=>nearMiss(stripAcc(stripArt(v)),stripAcc(stripArt(raw)))))
+  /* a doubled letter in the wrong place ("occurir") is a spelling slip, in words of six letters or more */
+  const undouble=x=>x.replace(/([a-z])\1/g,"$1"), slip=(x,y)=>x.length>=6 && y.length>=6 && undouble(x)===undouble(y);
+  if(allowFuzzy && vars.some(v=>nearMiss(stripAcc(stripArt(v)),stripAcc(stripArt(raw))) || slip(stripAcc(stripArt(v)),stripAcc(stripArt(raw)))))
     return {q:3,msg:T.typoTier,cls:"good"};
   return null;
 }
@@ -974,9 +976,11 @@ function checkFr(ans, entry, promptedGloss){
   if(gen && (!own || own.q<4)) return gen;
   if(own) return own;
   const sibs=sibsOf(promptedGloss||entry.en[0], entry);
+  let badHit=null;
   for(const s of sibs){
     const hit=frTiers(raw, s[K], false);
-    if(hit) return {...hit, alt:s};
+    if(hit && hit.q>=3) return {...hit, alt:s};
+    if(hit && !badHit) badHit={...hit, alt:s};      /* wrong article for this word: another may still fit */
     const gsib=genderTier(raw, s[K], s);
     if(gsib) return {...gsib, alt:s};
   }
@@ -984,8 +988,10 @@ function checkFr(ans, entry, promptedGloss){
   const syn=synVariants(entry);
   for(const w of syn){
     const hit=frTiers(raw, [w], false);
-    if(hit) return {...hit, altTxt:w};
+    if(hit && hit.q>=3) return {...hit, altTxt:w};
+    if(hit && !badHit) badHit={...hit, altTxt:w};
   }
+  if(badHit) return badHit;
   // the other number of the list's own form, then of a sibling's
   const nOwn=numberTier(raw, entry[K], entry);
   if(nOwn) return nOwn;
@@ -2080,6 +2086,24 @@ function sessionEnd(v){
       el("button",{class:"btn",onclick:()=>go("suivi")},T.seeProgress)));
   renderSendBar();
 }
+/* self-check: an answer marked wrong can be claimed here too, as in practice.
+   The claim corrects the score and is reported so that the list can be widened. */
+function examClaim(a,e){
+  const b=el("button",{class:"btn small ghost",style:"margin-top:6px",onclick:()=>{
+    if(b.disabled) return;
+    const r=srsGet(rk(e.id,a.dir)); r.seen--; logAns(e.id,-1);
+    srsGrade(e.id,a.dir,4); if(a.dir==="enfr") markWritten(e.id);
+    a.q=4; sess.ok++; const i=sess.wrong.lastIndexOf(e.id); if(i>=0) sess.wrong.splice(i,1);
+    (sess.log||[]).forEach(x=>{ if(x.id===e.id) x.q=4; });
+    const p=pct(sess.ok,sess.queue.length), X=S.exams[S.exams.length-1], Y=S.sessions[S.sessions.length-1];
+    if(X){ X.ok=sess.ok; X.pct=p; } if(Y) Y.ok=sess.ok;
+    S.claims=S.claims||[]; S.claims.push({id:e.id,d:a.dir,a:String(a.given).slice(0,60),g:e.en[0],t:Date.now()});
+    if(S.claims.length>60) S.claims=S.claims.slice(-60);
+    save(); b.disabled=true; b.textContent=T.selfDone;
+    const k=$("#view-examen .kpi-row"); if(k) k.replaceWith(el("div",{class:"kpi-row"},kpi(sess.queue.length,T.qs),kpi(sess.ok,T.right),kpi(p+" %",T.examScore)));
+  }},T.selfOk);
+  return b;
+}
 function examEnd(v){
   hidePad(); v.innerHTML="";
   const p=pct(sess.ok,sess.queue.length);
@@ -2097,7 +2121,8 @@ function examEnd(v){
       const e=byId[a.id]; if(!e) return;
       card.append(el("div",{style:"padding:6px 0;border-bottom:1px solid var(--line)"},
         el("div",null,el("b",null,formsTxt(e))," ",speakBtn(e[K][0],true)," — ",glossTxt(e)),
-        el("div",{style:"font-size:.85rem;color:var(--rouge)"},T.examGiven+": "+(a.given||T.examNone))));
+        el("div",{style:"font-size:.85rem;color:var(--rouge)"},T.examGiven+": "+(a.given||T.examNone)),
+        a.given? examClaim(a,e) : null));
     });
     v.append(card);
   }
