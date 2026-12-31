@@ -130,7 +130,8 @@ function table(grid){
     if(/,/.test(s)&&!/[¿?¡!]/.test(s)&&!/^(sí|si|no|bueno|pues|hola|vale|gracias|perdón|perdon|lo siento|además|por favor)\s*,/i.test(s)){ var p=s.split(/\s*,\s*/).filter(Boolean); if(p.length<=5&&p.every(function(x){ return x.split(" ").length<=(ART.test(x)?4:2); })&&!/\([^)]*,[^)]*\)/.test(s)){ s=p.join(" ; "); did("comma"); } }
     if(gg==="mf"&&/\/a|\/-a/.test(s)&&!ART.test(s)&&!/^(el|un)\//i.test(s)){ s="el/la "+s; gg=""; did("art"); }
     if(gg&&s){ var b=s; s=s.split(" ; ").map(function(w){ return withArt(w,gg,e); }).join(" ; "); if(b!==s) did("art"); }
-    return O.split(s).join(" ; ");
+    var before=s.split(" ; ").length, two=O.split(s); if(/\(/.test(s)&&two.length>before&&!/\(/.test(two[1])) did("yo");
+    return two.join(" ; ");
   }
   function outside(q){ var o=[], c="", d=0; for(var i=0;i<q.length;i++){ var h=q.charAt(i); if(h==="(") d++; if(h===")") d--; if(h===","&&d<=0){ o.push(c.trim()); c=""; } else c+=h; } o.push(c.trim()); return o; }
   function english(e,s){
@@ -150,7 +151,7 @@ function table(grid){
   /* 5 · the same word twice: one line, both meanings (within one heading) */
   var at={}, out=[];
   rows.forEach(function(r){ var k=(r[2]||"")+"\u0001"+na(O.split(r[0])[0]||""); if(r[0]&&r[1]&&at[k]!=null){ var q=out[at[k]]; q[0]=O.split(q[0]+" ; "+r[0]).join(" ; "); q[1]=O.split(q[1]+" ; "+r[1],true).join(" ; "); did("twice"); return; } if(r[0]&&r[1]) at[k]=out.length; out.push(r); });
-  var W={art:["article was added from the notes in your table","articles were added from the notes in your table"],comma:["line with commas was separated into several right answers","lines with commas were separated into several right answers"],twice:["repeated word was joined, with all its meanings","repeated words were joined, with all their meanings"],swap:["line had its two columns the wrong way round","lines had their two columns the wrong way round"],caps:["word in capitals was put in lower case","words in capitals were put in lower case"],se:["verb with (se) is accepted with and without se","verbs with (se) are accepted with and without se"]};
+  var W={yo:["verb with its \"I\" form in brackets: both forms are accepted","verbs with their \"I\" form in brackets: both forms are accepted"],art:["article was added from the notes in your table","articles were added from the notes in your table"],comma:["line with commas was separated into several right answers","lines with commas were separated into several right answers"],twice:["repeated word was joined, with all its meanings","repeated words were joined, with all their meanings"],swap:["line had its two columns the wrong way round","lines had their two columns the wrong way round"],caps:["word in capitals was put in lower case","words in capitals were put in lower case"],se:["verb with (se) is accepted with and without se","verbs with (se) are accepted with and without se"]};
   Object.keys(W).forEach(function(k){ if(N[k]) notes.push(N[k]+" "+W[k][N[k]===1?0:1]); });
   if(N.pairs) notes.push("the table had "+pairs.length+" pairs of columns side by side: they were put one under the other");
   return {rows:out,notes:notes};

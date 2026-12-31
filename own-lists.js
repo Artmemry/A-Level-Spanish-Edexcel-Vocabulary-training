@@ -70,7 +70,24 @@
     return s.replace(/([^\s\/;]{2,}[^\s\/;,])(?:\/|,\s*-?)([dtnrsclz])a(s?)(?=\s|;|$)/gi,function(all,w,c,p){ var e=w.slice(-2-p.length).toLowerCase();      /* diputado, da ; profesor, ra */
       return e===c.toLowerCase()+"o"+p||(!p&&c.toLowerCase()!=="l"&&w.slice(-1).toLowerCase()===c.toLowerCase())?w+"/a"+p:all; });
   }
-  function split(s,en){ var seen={}, L=[]; slashes(String(s==null?"":s),en).split(/\s*;\s*|\s+\/\s+/).forEach(function(x){ L=L.concat(unslash(x.replace(/\s+/g," ").trim(),en)); });
+  /* the "I" form in brackets: "hacerse cargo de (me hago)" → hacerse cargo de ; me hago cargo de */
+  var IRR={ir:/^voy$/,irse:/^voy$/,oler:/^huelo$/,erguir:/^[iy]\S*rgo$/,errar:/^yerro$/,ser:/^soy$/,haber:/^he$/};
+  function person(x){
+    if(FR||x.indexOf("(")<0) return [x];
+    var re=/\s*[(\[]\s*(?:yo\s+)?((?:me\s+)?)([a-záéíóúüñ]+)\s*[)\]]/gi, m;
+    while((m=re.exec(x))){
+      var before=x.slice(0,m.index), after=x.slice(m.index+m[0].length), w=before.split(" "), v=m[2].toLowerCase(), at=-1;
+      if(!/(o|oy|é|e)$/.test(v)) continue;
+      for(var i=w.length-1;i>=0;i--) if(/^[a-záéíóúüñ]*(ar|er|ir|ír)(se)?$/i.test(w[i])&&(i===0||i===w.length-1)){ var inf=w[i].toLowerCase(), k=IRR[inf];
+        if(k?k.test(v):(/(o|oy)$/.test(v)&&v.charAt(0)===inf.charAt(0)&&v!==inf)){ at=i; break; } }
+      if(at<0) continue;
+      var me=m[1]||/se$/i.test(w[at])?"me ":"", f=w.slice(); f[at]=me+v;
+      var rest=after.replace(/^\s*/," ");
+      return [(before+rest).replace(/\s+/g," ").trim(),(f.join(" ")+rest).replace(/\s+/g," ").trim()];
+    }
+    return [x];
+  }
+  function split(s,en){ var seen={}, L=[]; slashes(String(s==null?"":s),en).split(/\s*;\s*|\s+\/\s+/).forEach(function(x){ unslash(x.replace(/\s+/g," ").trim(),en).forEach(function(y){ L=L.concat(en?[y]:person(y)); }); });
     return L.map(function(x){ return x.replace(/\s+/g," ").trim().slice(0,LONG); })
     .filter(function(x){ var k=x.toLowerCase(); if(!x||seen[k]) return false; seen[k]=1; return true; }); }
   function hash(s){ var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))>>>0; return h.toString(36); }
