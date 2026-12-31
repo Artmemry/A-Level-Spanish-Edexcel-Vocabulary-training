@@ -41,7 +41,9 @@
       if(!enlarge){ enlarge=Math.pow(2,bits); bits++; } }
   }
   /* dictionary shorthand written out: "el/la diputado/a" → el diputado, la diputada ; "to be over/behind" → to be over, to be behind */
-  var FEM=FR?function(w){ return /e$/.test(w)?w:w+"e"; }:function(w){ return /o$/.test(w)?w.slice(0,-1)+"a":/a$/.test(w)?w:w.replace(/[áéíó](?=[sn]$)/,function(v){ return {"á":"a","é":"e","í":"i","ó":"o"}[v]; })+"a"; };
+  var FEM=FR?function(w){ return /e$/.test(w)?w:w+"e"; }:function(w){ return /[oe]$/.test(w)?w.slice(0,-1)+"a":/a$/.test(w)?w:w.replace(/[áéíó](?=[sn]$)/,function(v){ return {"á":"a","é":"e","í":"i","ó":"o"}[v]; })+"a"; };
+  var ENDS=/([^\s\/]{3,})\/([a-zñ]{1,6})(?=\s|$)/gi, OKE=/^(a|as|o|os|[dtnrs]as?|esas?|on[ao]s?|oras?|anas?|inas?|isas?|triz|e|es|ne|nes|le|les|ve|ves|se|ses|euse|euses|rice|rices|trice|trices)$/i;
+  function okEnd(w,e){ return OKE.test(e)&&!/^(que|pour|avec)$/i.test(w)&&!(e.length>1&&/^(se|le|les|on|ses)$/i.test(e)&&!FR); }
   function unslash(x,en){
     if(x.indexOf("/")<0||/https?:|\d\/\d|\band\/or\b/i.test(x)) return [x];
     if(!en){
@@ -49,14 +51,26 @@
       if(m){ a1=m[1]; a2=m[2]==="a"?(/^un$/i.test(a1)?"una":"la"):m[2]; rest=m[3]; }
       else if(pl){ a1=pl[1]; a2=pl[2]==="as"?(/^u/i.test(a1)?"unas":"las"):pl[2]; rest=pl[3]; }
       if(!rest&&/\/\s*(el|la|los|las|un|una|unos|unas|le|les|des)\s/i.test(x)) return x.split(/\s*\/\s*/);      /* el vecino/la vecina */
-      var body=rest||x, one=body.replace(/\/[a-zñ]{1,4}(?=\s|$)/gi,""), two=body.replace(/([^\s\/]+)\/([a-zñ]{1,4})(?=\s|$)/gi,function(_,w,e){
-        return e==="as"&&/os$/i.test(w)?w.slice(0,-2)+"as":(e==="a"||e==="e"||e==="na"||e==="ra")?FEM(w):/^[aeiou]/i.test(e)?w.replace(/[aeiou]+s?$/i,"")+e:w+e; });
+      var body=rest||x, one=body.replace(ENDS,function(all,w,e){ return okEnd(w,e)?w:all; }), two=body.replace(ENDS,function(all,w,e){
+        return !okEnd(w,e)?all:e==="as"&&/os$/i.test(w)?w.slice(0,-2)+"as":(e==="a"||e==="e"||e==="na"||e==="ra")?FEM(w):/^[aeiou]/i.test(e)?w.replace(/[aeiouáéíóú][snr]?$/i,"")+e:/^tri/i.test(e)?w.replace(/t(o|eu)r$/i,"")+e:w+e; });
+      var twin=/^(\S{3,})\/(\S{3,})$/.exec(body); if(twin&&twin[1].slice(0,3).toLowerCase()===twin[2].slice(0,3).toLowerCase()){ one=twin[1]; two=twin[2]; }      /* el/la diputado/diputada */
       if(rest) return [a1+" "+one,a2+" "+two];
       if(one!==body) return [one,two.replace(/^(el|un|los|unos|le)\s/i,function(_,a){ return {el:"la",un:"una",los:"las",unos:"unas",le:"la"}[a.toLowerCase()]+" "; })];
     }
-    var k=/^(.*?)([^\s\/]+)\/([^\s\/]+)(.*)$/.exec(x); return k&&k[4].indexOf("/")<0?[k[1]+k[2]+k[4],k[1]+k[3]+k[4]]:x.split("/");
+    if(!en){ var h=x.split("/"); if(h.length===2&&/^(en|a|al|de|del|por|para|con|sin|desde|hasta|como|si|que|à|au|en|pour|par|avec|sans|dans)\s/i.test(h[1])) return h; }      /* en cierta manera/en cierto modo */
+    var k=/^(.*?)([^\s\/]+(?:\/[^\s\/]+)+)(.*)$/.exec(x); return k&&k[3].indexOf("/")<0?k[2].split("/").map(function(w){ return k[1]+w+k[3]; }):x.split("/");
   }
-  function split(s,en){ var seen={}, L=[]; String(s==null?"":s).split(/\s*;\s*|\s+\/\s+/).forEach(function(x){ L=L.concat(unslash(x.replace(/\s+/g," ").trim(),en)); });
+  /* the many ways of writing it: "el / la diputado / a", "la/el diputada/o", "diputado, da" → el/la diputado/a */
+  function slashes(s,en){
+    s=s.replace(/[\u2044\u2215\uff0f\\]/g,"/").replace(/(\S)\s+\/(?=\S)/g,"$1/").replace(/(\S)\/\s+(?=\S)/g,"$1/"); if(en) return s;
+    s=s.replace(/(^|[\s\/])Ia(?=\s|$)/g,"$1la").replace(/(^|[\s\/])eI(?=[\s\/])/g,"$1el");                /* a capital I typed or scanned for l */
+    s=s.replace(/(^|;\s*)(el|los|un|unos)\s*(?:,\s*|\(\s*)(la|las|una|unas)\s*\)?\s+(?=\S)/gi,"$1$2/$3 ").replace(/([^\s;,\/]{2,}[orlnse]s?),\s*-?(as?)(?=\s*(?:;|\(|$))/gi,"$1/$2");
+    s=s.replace(/\s*\/\s*-?(?=(?:a|as|o|os|e|es|[dtnrsclz]as?|el|la|los|las|un|una|le|les)(?:\s|\/|;|,|\(|$))/gi,"/");
+    s=s.replace(/(^|;\s*)(la|las|una|unas)\/(el|los|un|unos)\s+([^;]*)/gi,function(_,p,f,m,w){ return p+m+"/"+f+" "+w.replace(/([^\s\/]+?)a(s?)\/o(s?)(?=\s|$)/gi,function(_,b,x,y){ return b+"o"+(x||y)+"/a"+(x||y); }); });
+    return s.replace(/([^\s\/;]{2,}[^\s\/;,])(?:\/|,\s*-?)([dtnrsclz])a(s?)(?=\s|;|$)/gi,function(all,w,c,p){ var e=w.slice(-2-p.length).toLowerCase();      /* diputado, da ; profesor, ra */
+      return e===c.toLowerCase()+"o"+p||(!p&&c.toLowerCase()!=="l"&&w.slice(-1).toLowerCase()===c.toLowerCase())?w+"/a"+p:all; });
+  }
+  function split(s,en){ var seen={}, L=[]; slashes(String(s==null?"":s),en).split(/\s*;\s*|\s+\/\s+/).forEach(function(x){ L=L.concat(unslash(x.replace(/\s+/g," ").trim(),en)); });
     return L.map(function(x){ return x.replace(/\s+/g," ").trim().slice(0,LONG); })
     .filter(function(x){ var k=x.toLowerCase(); if(!x||seen[k]) return false; seen[k]=1; return true; }); }
   function hash(s){ var h=5381; for(var i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))>>>0; return h.toString(36); }
@@ -76,7 +90,7 @@
     try{ localStorage.setItem(STORE,JSON.stringify(o.slice(0,40))); }catch(e){} return l; }
   function drop(i){ try{ localStorage.setItem(STORE,JSON.stringify(all().filter(function(x){ return x.i!==String(i); }))); }catch(e){} }
   function link(l){ return location.origin+location.pathname.replace(/[^\/]*$/,"")+"?own="+encode(l); }
-  window.OWN={K:K,FR:FR,UNIT:UNIT,MAX:MAX,split:split,encode:encode,decode:decode,all:all,put:put,drop:drop,link:link,
+  window.OWN={slashes:slashes,K:K,FR:FR,UNIT:UNIT,MAX:MAX,split:split,encode:encode,decode:decode,all:all,put:put,drop:drop,link:link,
     newId:function(){ return String(100000+Math.floor(Math.random()*900000)); }, broken:false};
 
   if(window.OWN_MAKER) return;                      /* make-list.html only needs the tools above */

@@ -117,7 +117,7 @@ function table(grid){
     var S=spanish(s,e,g); rows.push([S,english(e,S),where]); }); });
 
   function spanish(s,e,g){
-    s=s.replace(/\s*\n+\s*/g," ; ").replace(/\s*\|\s*/g," ; ").replace(/[\[]/g,"(").replace(/[\]]/g,")");
+    s=s.replace(/\s*\n+\s*/g," ; ").replace(/\s*\|\s*/g," ; ").replace(/[\[]/g,"(").replace(/[\]]/g,")"); s=O.slashes(s,false);
     if(s.length>3&&s===s.toUpperCase()&&/[A-Z]{3}/.test(s)){ s=s.toLowerCase(); did("caps"); } else if(capital&&(!PROPER.test(e)||ART.test(s))&&lower(s)!==s){ s=s.split(" ; ").map(lower).join(" ; "); did("caps"); }
     var inv=/^([^,;(]+?)(\s*\([^)]*\))?\s*[,(]\s*(el\/la|el|la|los|las|un|una)\s*\)?$/i.exec(s); if(inv){ s=inv[3].toLowerCase()+" "+inv[1]+(inv[2]||""); did("art"); }       /* paro, el */
     s=s.replace(new RegExp("("+LET+"+)\\s*[,\\/]\\s*-("+LET+"{1,3})(?=\\s|$|;)","gi"),"$1/$2").replace(new RegExp("("+LET+"{3,}(?:o|or|ón|és|án))\\s*\\(-?(a|as)\\)","gi"),"$1/$2")     /* guapo, -a ; profesor(a) */
@@ -128,6 +128,7 @@ function table(grid){
     if(!gg&&g&&GO.test(g)) gg=gen(GO.exec(g)[1]);
     s=s.replace(/(?:\s+|\s*\()(?:adj|adv|v|vb|verb|prep|conj|n|noun|exp|phr|phrase)\.?\)?$/i,"").replace(/\s*[;,.:]+$/,"");
     if(/,/.test(s)&&!/[¿?¡!]/.test(s)&&!/^(sí|si|no|bueno|pues|hola|vale|gracias|perdón|perdon|lo siento|además|por favor)\s*,/i.test(s)){ var p=s.split(/\s*,\s*/).filter(Boolean); if(p.length<=5&&p.every(function(x){ return x.split(" ").length<=(ART.test(x)?4:2); })&&!/\([^)]*,[^)]*\)/.test(s)){ s=p.join(" ; "); did("comma"); } }
+    if(gg==="mf"&&/\/a|\/-a/.test(s)&&!ART.test(s)&&!/^(el|un)\//i.test(s)){ s="el/la "+s; gg=""; did("art"); }
     if(gg&&s){ var b=s; s=s.split(" ; ").map(function(w){ return withArt(w,gg,e); }).join(" ; "); if(b!==s) did("art"); }
     return O.split(s).join(" ; ");
   }
@@ -140,7 +141,7 @@ function table(grid){
     e=e.replace(/\b([a-z]{3,})\((s|es)\)/gi,"$1 ; $1$2");
     if(/,/.test(e)&&!/,/.test(s)&&!/[?!]/.test(e)){ var any=false;
       e=e.split(" ; ").map(function(q){ var p=outside(q).map(function(x){ return x.replace(/^or\s+/i,""); }).filter(Boolean), v=/^to\s/i.test(p[0]||"");
-        if(p.length<2||p.length>7||(!v&&s.split(" ").length>4)||/^(yes|no|well|hello|hi|ok|okay|thanks|sorry|please|if|when|i|he|she|we|they|it|you|my)\b/i.test(q)||!p.every(function(x){ return x.replace(/\s*\([^)]*\)/g,"").split(" ").length<=4&&!/^(and|but|then|which|who|please|let's|that|not)\b/i.test(x); })) return q;
+        if(p.length<2||p.length>7||(!v&&s.split(" ; ")[0].split(" ").length>4)||/^(yes|no|well|hello|hi|ok|okay|thanks|sorry|please|if|when|i|he|she|we|they|it|you|my)\b/i.test(q)||!p.every(function(x){ return x.replace(/\s*\([^)]*\)/g,"").split(" ").length<=4&&!/^(and|but|then|which|who|please|let's|that|not)\b/i.test(x); })) return q;
         any=true; return p.map(function(x){ return v&&!/^to\s|ing$/i.test(x)&&x.replace(/\s*\([^)]*\)/g,"").split(" ").length<=2?"to "+x:x; }).join(" ; "); }).join(" ; ");
       if(any) did("comma"); }
     return O.split(e,true).join(" ; ");
