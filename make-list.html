@@ -69,16 +69,16 @@ label.f{font-weight:600;display:block;margin-top:12px}
     <div class="btn-row"><button class="btn primary" id="copy" type="button">Copy the link</button></div>
     <p class="msg">Paste it into Teams or an email. The words are inside the link: nothing is stored on a server. If you correct the list later, create the link again and send the new one. Students keep the progress they have made.</p>
   </div>
-  <p class="msg" style="color:var(--ink-soft);font-size:.88rem">You are responsible for the words you share. Please do not copy lists from a textbook. Practice on your own lists is not included in the progress that students send to their teacher.</p>
+  <p class="msg" style="color:var(--ink-soft);font-size:.88rem">You are responsible for the words you share. Please do not copy lists from a textbook. The progress code that students send to their teacher includes your lists, under the title you give them: please do not write a name in the title.</p>
 </div>
 
 <div class="card" id="mine" hidden style="margin-top:14px"><h3>Lists on this device</h3><div id="saved"></div></div>
 </main>
 <div class="accent-pad hidden" id="pad" role="toolbar" aria-label="Accents"></div>
 <script>window.OWN_MAKER=true</script>
-<script src="data/corpus.js"></script>
-<script src="own-lists.js?v=20261231d"></script>
-<script src="list-reader.js?v=20261231d"></script>
+<script src="known-words.js?v=20261231h"></script>
+<script src="own-lists.js?v=20261231h" data-lang="es"></script>
+<script src="list-reader.js?v=20261231h"></script>
 <script>
 (function(){
 "use strict";
@@ -119,6 +119,7 @@ async function readXlsx(z){
       if(line.some(function(x){ return x.trim(); })) g.push(line); });
     if(usable(g)) SHEETS.push({n:names.length===wb.length?wb[q]:"Sheet "+(q+1),g:g});
   }
+  if(SHEETS.length>1){ var real=SHEETS.filter(function(x){ return !/^(index|índice|indice|contents|sommaire|summary)$/i.test(x.n.trim()); }); if(real.length) SHEETS=real; }
   return SHEETS.length?SHEETS[0].g:best;
 }
 function usable(g){ return g.filter(function(r){ return r.filter(function(x){ return /[^\d\s.,]/.test(x); }).length>=2; }).length>=1; }
@@ -153,11 +154,11 @@ function advice(r,i){
     if(hit&&hit.f.toLowerCase()!==f.toLowerCase()){
       if(ART.test(hit.f)&&!ART.test(f)) return {fix:hit.f, t:"The article is missing. The site has “"+hit.f+"”.", b:"Use it"};
       if(na(hit.f)===k) return {fix:hit.f, t:"Check the accent. The site has “"+hit.f+"”.", b:"Use it"};
-      if(ART.test(hit.f)&&ART.test(f)&&!/^un/i.test(f)&&hit.f.split(" ")[0].toLowerCase()!==f.split(" ")[0].toLowerCase()) return {fix:hit.f, t:"Check the article. The site has “"+hit.f+"”.", b:"Use it"};
+      if(ART.test(hit.f)&&ART.test(f)&&!/^un/i.test(f)&&!/^un/i.test(hit.f)&&R.artOf(hit.f)!==R.artOf(f)) return {fix:hit.f, t:"Check the article. The site has “"+hit.f+"”.", b:"Use it"};
     }
   }
   if(/,/.test(r[0])||(/,/.test(r[1])&&O.split(r[1]).length===1&&r[1].split(",").length<=4&&r[1].length<60)) return {t:"If the words after the comma are other right answers, separate them with ;", fix2:1, b:"Do it"};
-  if(!ART.test(f)&&!/^to /i.test(r[1])&&!known.length&&f.replace(/\s*\([^)]*\)/g,"").split(" ").length<2&&!/((ar|er|ir|ír)(se)?|ad[oa]|id[oa]|nte|ble|al|iv[oa]|[íi]c[oa]|os[oa])$/i.test(f.replace(/\s*\([^)]*\)/g,""))&&!/[¿?¡!]/.test(f)) return {t:"If this is a noun, add el or la, so that students learn its gender."};
+  if(!ART.test(f)&&O.split(r[0]).length<2&&!/^to /i.test(r[1])&&!known.length&&f.replace(/\s*\([^)]*\)/g,"").split(" ").length<2&&!/((ar|er|ir|ír)(se)?|ad[oa]|id[oa]|nte|ble|al|iv[oa]|[íi]c[oa]|os[oa])$/i.test(f.replace(/\s*\([^)]*\)/g,""))&&!/[¿?¡!]/.test(f)) return {t:"If this is a noun, add el or la, so that students learn its gender."};
   return null;
 }
 function apply(i,a){ if(a.fix){ var p=O.split(rows[i][0]); p[0]=a.fix; rows[i][0]=p.join(" ; "); } if(a.fix2) [0,1].forEach(function(c){ rows[i][c]=rows[i][c].split(/\s*[,;]\s*/).filter(Boolean).join(" ; "); }); }

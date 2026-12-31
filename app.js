@@ -332,7 +332,7 @@ function load(){
 }
 function save(){ try{ localStorage.setItem(CFG.ls, JSON.stringify(S)); }catch(e){} }
 
-/* lists brought in by a link (own-lists.js): practised like the others, never in the code sent to the teacher */
+/* lists brought in by a link (own-lists.js): practised like the others; in the code sent to the teacher they have a part of their own */
 const OWNU=(window.OWN&&window.OWN.UNIT)||"\u0000";
 const isOwn=x=>String(x||"").indexOf(OWNU+".")===0;
 /* ───────── indexes ───────── */
@@ -1191,7 +1191,7 @@ function agoText(ms){
 }
 /* what the code is about to say, in words, so the student knows what travels */
 function sendSummary(){
-  const ids = CORPUS.map(e=>e.id).filter(x=>!isOwn(x));
+  const ids = CORPUS.map(e=>e.id);
   const seen = ids.filter(isSeen).length, mast = ids.filter(isMastered).length;
   let a=0,c=0;
   ids.forEach(id=>["f","r"].forEach(d=>{ const r=recOf(id,d); if(r){ a+=r.seen; c+=r.ok; } }));
@@ -2074,8 +2074,7 @@ addEventListener("pagehide", ()=>{ try{ pushAlert(); }catch(e){} });
 function sessionEnd(v){
   hidePad();
   v.innerHTML="";
-  const own=isOwn(sess.lid);
-  if(!own) S.sessions.push({t:Date.now(),n:sess.queue.length,ok:sess.ok,label:sess.label,lid:sess.lid});
+  S.sessions.push({t:Date.now(),n:sess.queue.length,ok:sess.ok,label:sess.label,lid:sess.lid});
   save();
   v.append(
     el("h2",null,T.sessDone),
@@ -2083,7 +2082,7 @@ function sessionEnd(v){
       kpi(sess.queue.length,T.qs), kpi(sess.ok,T.right), kpi(pct(sess.ok,sess.queue.length)+" %",T.prec)),
     /* above the list of words to review, which can run to thirty lines:
        a panel below that is a panel nobody scrolls to */
-    own? el("div",{class:"card"},el("p",{style:"margin:0"},"This list is not one of the site's own lists, so it is not part of the progress you send to your teacher. If your teacher wants to see your work, download the revision sheet below and hand it in.")) : sendPanel(),
+    sendPanel(),
     revisionCard(),
     sess.wrong.length? el("div",{class:"card"},
       el("h3",null,T.toReview),
@@ -2280,6 +2279,19 @@ function finishedDays(){
   const out={}; Object.keys(S.fin).forEach(lid=>{ if(!isOwn(lid) && listFinished(lid)) out[lid]=S.fin[lid]; });
   return out;
 }
+/* the lists a teacher made (own-lists.js): [id, title, words practised, words, % right, answers, words written, written right, day finished].
+   The most recent twelve. The homework tracker and the dashboard show them as "Own list: title". */
+function ownPart(){
+  const U=UNITS[OWNU]; if(!U) return [];
+  finishedDays();
+  return U.lessonOrder.map(lid=>{
+    const L=U.lessons[lid], c=typeof listCounts==="function"?listCounts(lid,0):null;
+    let seen=0,ok=0,n=0; const got={};
+    Object.keys(S.srs).forEach(k=>{ if(k.indexOf(lid+".")!==0) return; const r=S.srs[k]; if(!(r.seen>0)) return; n+=r.seen; ok+=r.ok; got[k.slice(0,k.lastIndexOf("|"))]=1; });
+    seen=Object.keys(got).length;
+    return [lid,L.title,Math.min(seen,L.ids.length),L.ids.length,pct(ok,n),n,c?c.tried:0,c?c.right:0,(S.fin||{})[lid]||0];
+  }).filter(x=>x[2]>0).slice(0,12);
+}
 function buildExportCode(){
   const u={}, SITE=CORPUS.filter(e=>e.unit!==OWNU), ORDER=UNIT_ORDER.filter(x=>x!==OWNU);
   ORDER.forEach(uid=>{
@@ -2306,7 +2318,7 @@ function buildExportCode(){
   const payload={v:2,n:S.name||T.noName,t:Date.now(),k:S.cls||"",
     c:cl,
     o:{seen:SITE.map(e=>e.id).filter(isSeen).length,total:SITE.length,
-       mast:SITE.map(e=>e.id).filter(isMastered).length,sess:S.sessions.length,lee:leeches().length,
+       mast:SITE.map(e=>e.id).filter(isMastered).length,sess:S.sessions.filter(x=>!isOwn(x.lid)).length,lee:leeches().length,
        ans:Object.keys(S.srs).filter(k=>!isOwn(k)).reduce((n,k)=>n+(S.srs[k].seen||0),0),
        ansW:Object.keys(S.srs).filter(k=>!isOwn(k)).reduce((n,k)=>n+(/\|f$/.test(k)?(S.srs[k].seen||0):0),0),
        ansR:Object.keys(S.srs).filter(k=>!isOwn(k)).reduce((n,k)=>n+(/\|r$/.test(k)?(S.srs[k].seen||0):0),0),
@@ -2315,6 +2327,7 @@ function buildExportCode(){
     u,l,x, a:a2?{lab:a2.label,done:a2.done}:null};
   /* for the homework tracker: when each list was first completed, and words tried and right in writing */
   payload.fin=finishedDays();
+  const mine=ownPart(); if(mine.length) payload.own=mine;
   payload.wt={}; l.forEach(r=>{ const c=listCounts(r[0],0); if(c&&c.tried) payload.wt[r[0]]=[c.tried,c.right]; });
   return CFG.prefix+squeeze(JSON.stringify(payload));
 }
